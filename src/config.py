@@ -16,7 +16,56 @@ MODEL_DIR = PROJECT_ROOT / "models"
 REPORTS_DIR = PROJECT_ROOT / "reports"
 CHARTS_DIR = REPORTS_DIR / "charts"
 
-SUPPORTED_TICKERS: tuple[str, ...] = ("FPT.VN", "HPG.VN", "VNM.VN")
+STOCK_GROUPS: dict[str, tuple[str, ...]] = {
+    "Công nghệ": ("FPT.VN", "CMG.VN", "VGI.VN"),
+    "Ngân hàng": ("VCB.VN", "TCB.VN", "MBB.VN", "ACB.VN", "CTG.VN", "BID.VN", "VPB.VN"),
+    "Thép - Công nghiệp": ("HPG.VN", "HSG.VN", "NKG.VN"),
+    "Bán lẻ - Tiêu dùng": ("MWG.VN", "FRT.VN", "PNJ.VN", "VNM.VN"),
+    "Bất động sản - Khu công nghiệp": ("KBC.VN", "IDC.VN", "KDH.VN", "NLG.VN", "VHM.VN", "VIC.VN"),
+    "Năng lượng - Dầu khí": ("PVD.VN", "PVT.VN", "POW.VN", "GAS.VN"),
+    "Logistics - Cảng biển": ("GMD.VN", "HAH.VN", "VSC.VN"),
+    "Hóa chất - Phân bón": ("DCM.VN", "DPM.VN", "DGC.VN"),
+    "Tài nguyên - Khoáng sản": ("MSR.VN",),
+}
+SUPPORTED_TICKERS: tuple[str, ...] = tuple(
+    ticker for tickers in STOCK_GROUPS.values() for ticker in tickers
+)
+TICKER_LABELS: dict[str, str] = {
+    "FPT.VN": "FPT - Công nghệ, AI, xuất khẩu phần mềm",
+    "CMG.VN": "CMG - Chuyển đổi số, hạ tầng CNTT",
+    "VGI.VN": "VGI - Hạ tầng số, viễn thông",
+    "VCB.VN": "VCB - Vietcombank",
+    "TCB.VN": "TCB - Techcombank",
+    "MBB.VN": "MBB - MB Bank",
+    "ACB.VN": "ACB - Asia Commercial Bank",
+    "CTG.VN": "CTG - VietinBank",
+    "BID.VN": "BID - BIDV",
+    "VPB.VN": "VPB - VPBank",
+    "HPG.VN": "HPG - Hòa Phát",
+    "HSG.VN": "HSG - Hoa Sen",
+    "NKG.VN": "NKG - Nam Kim",
+    "MWG.VN": "MWG - Thế Giới Di Động",
+    "FRT.VN": "FRT - FPT Retail",
+    "PNJ.VN": "PNJ - Vàng bạc đá quý Phú Nhuận",
+    "VNM.VN": "VNM - Vinamilk",
+    "KBC.VN": "KBC - Kinh Bắc",
+    "IDC.VN": "IDC - IDICO",
+    "KDH.VN": "KDH - Khang Điền",
+    "NLG.VN": "NLG - Nam Long",
+    "VHM.VN": "VHM - Vinhomes",
+    "VIC.VN": "VIC - Vingroup",
+    "PVD.VN": "PVD - PV Drilling",
+    "PVT.VN": "PVT - PV Trans",
+    "POW.VN": "POW - PV Power",
+    "GAS.VN": "GAS - PV Gas",
+    "GMD.VN": "GMD - Gemadept",
+    "HAH.VN": "HAH - Hải An",
+    "VSC.VN": "VSC - Container Việt Nam",
+    "DCM.VN": "DCM - Đạm Cà Mau",
+    "DPM.VN": "DPM - Đạm Phú Mỹ",
+    "DGC.VN": "DGC - Hóa chất Đức Giang",
+    "MSR.VN": "MSR - Masan Resources",
+}
 
 DATE_COLUMN = "Date"
 TARGET_COLUMN = "Target"
@@ -33,7 +82,7 @@ MODEL_TYPES: tuple[str, ...] = (
 MODEL_DISPLAY_NAMES: dict[str, str] = {
     MODEL_LINEAR_REGRESSION: "Linear Regression",
     MODEL_RANDOM_FOREST: "Random Forest Regressor",
-    MODEL_LSTM: "LSTM",
+    MODEL_LSTM: "Long Short-Term Memory",
 }
 
 PRICE_COLUMNS: tuple[str, ...] = ("Open", "High", "Low", "Close", "Volume")
@@ -58,6 +107,9 @@ DEFAULT_TEST_SIZE = 0.2
 DEFAULT_LOOK_BACK_DAYS = 60
 DEFAULT_LSTM_EPOCHS = 20
 DEFAULT_BATCH_SIZE = 32
+DEFAULT_FORECAST_HORIZON_DAYS = 5
+DEFAULT_SIGNAL_THRESHOLD_PERCENT = 2.0
+DEFAULT_TREND_THRESHOLD_PERCENT = 0.2
 RANDOM_STATE = 42
 
 
@@ -143,4 +195,3 @@ def validate_model_type(model_type: str) -> str:
         supported = ", ".join(MODEL_TYPES)
         raise ValueError(f"Model '{model_type}' khong hop le. Ho tro: {supported}.")
     return model_type
-

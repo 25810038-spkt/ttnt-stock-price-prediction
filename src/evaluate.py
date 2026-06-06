@@ -78,6 +78,36 @@ def build_evaluation_table(metrics_by_model: Mapping[str, Mapping[str, float]]) 
     return table[["Model", *[column for column in metric_columns if column in table.columns]]]
 
 
+def select_best_model(
+    metrics_by_model: Mapping[str, Mapping[str, float]],
+    primary_metric: str = "RMSE",
+) -> dict[str, str | float]:
+    """Chon mo hinh tot nhat dua tren metric uu tien."""
+
+    if not metrics_by_model:
+        raise ValueError("Khong co metric de chon mo hinh tot nhat.")
+
+    lower_is_better = {"MAE", "MSE", "RMSE", "MAPE"}
+    higher_is_better = {"R2 Score"}
+    if primary_metric not in lower_is_better | higher_is_better:
+        raise ValueError(f"Metric '{primary_metric}' khong duoc ho tro de chon model.")
+
+    def metric_score(item: tuple[str, Mapping[str, float]]) -> float:
+        _, metrics = item
+        value = float(metrics.get(primary_metric, np.nan))
+        if np.isnan(value):
+            return float("inf")
+        return value if primary_metric in lower_is_better else -value
+
+    best_model_type, best_metrics = min(metrics_by_model.items(), key=metric_score)
+    return {
+        "model_type": best_model_type,
+        "display_name": MODEL_DISPLAY_NAMES.get(best_model_type, best_model_type),
+        "primary_metric": primary_metric,
+        "primary_value": float(best_metrics[primary_metric]),
+    }
+
+
 def save_metrics_report(ticker: str, metrics_by_model: Mapping[str, Mapping[str, float]]) -> Path:
     """Luu bang metric ra reports/charts duoi dang CSV."""
 
@@ -118,4 +148,3 @@ def save_prediction_plot(
 
     logger.info("Da luu bieu do du doan vao %s", path)
     return path
-

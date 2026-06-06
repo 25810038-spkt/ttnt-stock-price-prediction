@@ -210,7 +210,34 @@ flowchart TD
 
 ---
 
-## 9. UI Layer
+## 9. Signal Generation Layer
+
+### Vai trò
+
+Signal Generation Layer sinh tín hiệu giao dịch để hỗ trợ quyết định đầu tư.
+
+### Chức năng
+
+- Sinh tín hiệu BUY (mua).
+- Sinh tín hiệu SELL (bán).
+- Sinh tín hiệu HOLD (giữ).
+
+### Cách tính tín hiệu
+
+```
+BUY:  Giá dự đoán > Giá hiện tại + ngưỡng tăng và xu hướng tăng
+SELL: Giá dự đoán < Giá hiện tại - ngưỡng giảm và xu hướng giảm
+HOLD: Khác BUY và SELL
+```
+
+### Công nghệ
+
+- Python
+- NumPy
+
+---
+
+## 10. UI Layer
 
 ### Vai trò
 
@@ -218,12 +245,27 @@ UI Layer cung cấp giao diện trực quan để người dùng thao tác với
 
 ### Chức năng
 
+**Chức năng dự đoán chính:**
 - Chọn mã cổ phiếu.
-- Chọn mô hình dự đoán.
-- Chọn khoảng thời gian dữ liệu.
-- Hiển thị biểu đồ giá thực tế.
-- Hiển thị giá dự đoán.
-- Hiển thị bảng so sánh chỉ số đánh giá mô hình.
+- Dự đoán giá đóng cửa ngày tiếp theo.
+- Dự đoán giá đóng cửa 5 ngày tiếp theo.
+- Dự đoán xu hướng (Tăng/Giảm).
+- Dự đoán phần trăm biến động.
+
+**Chức năng phân tích:**
+- So sánh kết quả: Linear Regression, Random Forest, LSTM.
+- Chọn mô hình tốt nhất dựa trên các chỉ số đánh giá.
+
+**Chức năng hỗ trợ quyết định:**
+- Sinh tín hiệu BUY / SELL / HOLD.
+- Hiển thị gợi ý giao dịch.
+
+**Hiển thị:**
+- Biểu đồ giá thực tế.
+- Biểu đồ giá dự đoán.
+- Biểu đồ xu hướng.
+- Bảng so sánh chỉ số: MAE, MSE, RMSE, R², MAPE.
+- Tín hiệu giao dịch (BUY/SELL/HOLD).
 
 ### Công nghệ
 
@@ -236,17 +278,21 @@ UI Layer cung cấp giao diện trực quan để người dùng thao tác với
 ```mermaid
 flowchart TD
     A[Người dùng] --> B[Chọn mã cổ phiếu]
-    B --> C[Chọn mô hình dự đoán]
-    C --> D[Nhấn nút dự đoán]
-    D --> E[Hệ thống xử lý dữ liệu]
-    E --> F[Trả về kết quả dự đoán]
-    F --> G[Hiển thị biểu đồ]
-    F --> H[Hiển thị bảng đánh giá]
+    B --> C[Nhấn nút dự đoán]
+    C --> D[Hệ thống xử lý dữ liệu]
+    D --> E[Huấn luyện 3 mô hình]
+    E --> F[So sánh kết quả]
+    F --> G[Chọn mô hình tốt nhất]
+    G --> H[Sinh tín hiệu giao dịch]
+    H --> I[Trả về kết quả]
+    I --> J[Hiển thị biểu đồ]
+    I --> K[Hiển thị bảng đánh giá]
+    I --> L[Hiển thị tín hiệu BUY/SELL/HOLD]
 ```
 
 ---
 
-## 10. Cấu trúc thư mục dự kiến
+## 11. Cấu trúc thư mục dự kiến
 
 ```text
 stock-price-prediction/
@@ -269,7 +315,8 @@ stock-price-prediction/
 │   ├── feature_engineering.py
 │   ├── train_model.py
 │   ├── evaluate.py
-│   └── predict.py
+│   ├── predict.py
+│   └── signal_generator.py
 │
 └── reports/
     └── charts/
@@ -277,7 +324,7 @@ stock-price-prediction/
 
 ---
 
-## 11. Bảng công nghệ sử dụng
+## 12. Bảng công nghệ sử dụng
 
 | Thành phần | Công nghệ |
 |---|---|
@@ -291,11 +338,39 @@ stock-price-prediction/
 
 ---
 
-## 12. Hướng mở rộng hạ tầng
+## 13. Luồng dự đoán toàn bộ hệ thống
+
+```mermaid
+flowchart TD
+    A[Yahoo Finance] --> B[Thu thập dữ liệu]
+    B --> C[Làm sạch dữ liệu]
+    C --> D[Chuẩn hóa & Feature Engineering]
+    D --> E[Chia Train/Test]
+    E --> F[Huấn luyện 3 mô hình]
+    F --> G{So sánh chỉ số}
+    G --> H[Chọn mô hình tốt nhất]
+    H --> I[Dự đoán]
+    I --> J[Giá ngày tới]
+    I --> K[Giá 5 ngày tới]
+    I --> L[Xu hướng Up/Down]
+    I --> M[% Biến động]
+    J --> N[Sinh tín hiệu BUY/SELL/HOLD]
+    K --> N
+    L --> N
+    M --> N
+    N --> O[Hiển thị kết quả UI]
+    O --> P[Người dùng]
+```
+
+---
+
+## 14. Hướng mở rộng hạ tầng
 
 - Hỗ trợ thêm nhiều mã cổ phiếu.
 - Cập nhật dữ liệu tự động.
 - Tự động retrain mô hình.
 - Lưu lịch sử dự đoán.
 - Triển khai hệ thống lên Cloud.
-- Bổ sung cảnh báo xu hướng tăng hoặc giảm giá.
+- Tích hợp thêm chỉ báo kỹ thuật (Bollinger Bands, Stochastic, vv).
+- Hỗ trợ cảnh báo tự động qua Email/SMS.
+- Backtesting chiến lược giao dịch.
