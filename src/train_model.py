@@ -48,6 +48,7 @@ class TrainingResult:
     model_type: str
     display_name: str
     model_path: Path
+    prediction_chart_path: Path
     metrics: dict[str, float]
     predictions: pd.DataFrame
 
@@ -124,7 +125,7 @@ def _train_sklearn_model(
         "metrics": metrics,
     }
     joblib.dump(artifact, path)
-    save_prediction_plot(valid_ticker, model_type, predictions)
+    prediction_chart_path = save_prediction_plot(valid_ticker, model_type, predictions)
 
     logger.info("Da huan luyen %s cho %s, model luu tai %s", model_type, valid_ticker, path)
     return TrainingResult(
@@ -132,6 +133,7 @@ def _train_sklearn_model(
         model_type=model_type,
         display_name=MODEL_DISPLAY_NAMES[model_type],
         model_path=path,
+        prediction_chart_path=prediction_chart_path,
         metrics=metrics,
         predictions=predictions,
     )
@@ -261,7 +263,7 @@ def _train_lstm_model(
         "metrics": metrics,
     }
     joblib.dump(metadata, metadata_path)
-    save_prediction_plot(valid_ticker, MODEL_LSTM, predictions)
+    prediction_chart_path = save_prediction_plot(valid_ticker, MODEL_LSTM, predictions)
 
     logger.info("Da huan luyen LSTM cho %s, model luu tai %s", valid_ticker, path)
     return TrainingResult(
@@ -269,6 +271,7 @@ def _train_lstm_model(
         model_type=MODEL_LSTM,
         display_name=MODEL_DISPLAY_NAMES[MODEL_LSTM],
         model_path=path,
+        prediction_chart_path=prediction_chart_path,
         metrics=metrics,
         predictions=predictions,
     )
@@ -323,4 +326,3 @@ def train_multiple_models(
             batch_size=batch_size,
         )
     return results
-

@@ -26,10 +26,13 @@ data/processed/*.csv
 models/*.pkl
 models/*.h5
 models/*.keras
+models/*/*.pkl
+models/*/*.h5
+models/*/*.keras
 
 # Generated reports
-reports/charts/*.png
-reports/charts/*.csv
+reports/*/charts/*.png
+reports/*/metrics/*.csv
 
 # Logs and local runtime files
 *.log

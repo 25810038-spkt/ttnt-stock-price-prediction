@@ -16,8 +16,10 @@ flowchart TD
     B --> C[Processing Layer]
     C --> D[AI Model Layer]
     D --> E[Evaluation Layer]
-    E --> F[UI Layer]
-    F --> G[Người dùng]
+    D --> F[Signal Generation Layer]
+    E --> G[UI Layer]
+    F --> G
+    G --> H[Người dùng]
 ```
 
 ---
@@ -28,13 +30,16 @@ flowchart TD
 flowchart TD
     A[Thu thập dữ liệu cổ phiếu] --> B[Lưu dữ liệu thô]
     B --> C[Làm sạch dữ liệu]
-    C --> D[Chuẩn hóa dữ liệu]
-    D --> E[Feature Engineering]
-    E --> F[Chia Train/Test]
-    F --> G[Huấn luyện mô hình]
-    G --> H[Đánh giá mô hình]
-    H --> I[Dự đoán giá cổ phiếu]
-    I --> J[Hiển thị biểu đồ và kết quả]
+    C --> D[Tạo đặc trưng kỹ thuật]
+    D --> E[Tạo Target và TargetDate]
+    E --> F[Loại bỏ dữ liệu thiếu]
+    F --> G[Chia Train/Test theo thời gian]
+    G --> H[Chuẩn hóa dữ liệu]
+    H --> I[Huấn luyện mô hình]
+    I --> J[Đánh giá mô hình]
+    J --> K[Dự đoán giá cổ phiếu]
+    K --> L[Sinh tín hiệu BUY/SELL/HOLD]
+    L --> M[Hiển thị kết quả trên giao diện]
 ```
 
 ---
@@ -305,9 +310,13 @@ stock-price-prediction/
 │   └── processed/
 │
 ├── models/
-│   ├── linear_regression.pkl
-│   ├── random_forest.pkl
-│   └── lstm_model.h5
+│   ├── FPT/
+│   │   ├── FPT_VN_linear_regression.pkl
+│   │   ├── FPT_VN_random_forest.pkl
+│   │   ├── FPT_VN_lstm_model.h5
+│   │   └── FPT_VN_lstm_metadata.pkl
+│   └── VCB/
+│       └── ...
 │
 ├── src/
 │   ├── data_loader.py
@@ -319,7 +328,12 @@ stock-price-prediction/
 │   └── signal_generator.py
 │
 └── reports/
-    └── charts/
+    ├── FPT/
+    │   ├── charts/
+    │   └── metrics/
+    └── VCB/
+        ├── charts/
+        └── metrics/
 ```
 
 ---
@@ -342,24 +356,18 @@ stock-price-prediction/
 
 ```mermaid
 flowchart TD
-    A[Yahoo Finance] --> B[Thu thập dữ liệu]
-    B --> C[Làm sạch dữ liệu]
-    C --> D[Chuẩn hóa & Feature Engineering]
-    D --> E[Chia Train/Test]
-    E --> F[Huấn luyện 3 mô hình]
-    F --> G{So sánh chỉ số}
+    A[Người dùng] --> B[Chọn mã cổ phiếu]
+    B --> C[Chọn khoảng thời gian]
+    C --> D[Nhấn nút huấn luyện hoặc dự đoán]
+    D --> E[Hệ thống xử lý dữ liệu]
+    E --> F[Huấn luyện mô hình]
+    F --> G[Đánh giá và so sánh mô hình]
     G --> H[Chọn mô hình tốt nhất]
-    H --> I[Dự đoán]
-    I --> J[Giá ngày tới]
-    I --> K[Giá 5 ngày tới]
-    I --> L[Xu hướng Up/Down]
-    I --> M[% Biến động]
-    J --> N[Sinh tín hiệu BUY/SELL/HOLD]
-    K --> N
-    L --> N
-    M --> N
-    N --> O[Hiển thị kết quả UI]
-    O --> P[Người dùng]
+    H --> I[Dự đoán giá cổ phiếu]
+    I --> J[Sinh tín hiệu BUY/SELL/HOLD]
+    J --> K[Hiển thị biểu đồ]
+    J --> L[Hiển thị bảng đánh giá]
+    J --> M[Hiển thị tín hiệu]
 ```
 
 ---

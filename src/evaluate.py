@@ -11,7 +11,14 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
-from src.config import CHARTS_DIR, DATE_COLUMN, MODEL_DISPLAY_NAMES, validate_ticker
+from src.config import (
+    DATE_COLUMN,
+    MODEL_DISPLAY_NAMES,
+    sanitize_ticker,
+    ticker_charts_dir,
+    ticker_metrics_dir,
+    validate_ticker,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -109,11 +116,12 @@ def select_best_model(
 
 
 def save_metrics_report(ticker: str, metrics_by_model: Mapping[str, Mapping[str, float]]) -> Path:
-    """Luu bang metric ra reports/charts duoi dang CSV."""
+    """Luu bang metric ra reports/<ticker>/metrics duoi dang CSV."""
 
     valid_ticker = validate_ticker(ticker)
-    CHARTS_DIR.mkdir(parents=True, exist_ok=True)
-    path = CHARTS_DIR / f"{valid_ticker.replace('.', '_')}_metrics.csv"
+    metrics_dir = ticker_metrics_dir(valid_ticker)
+    metrics_dir.mkdir(parents=True, exist_ok=True)
+    path = metrics_dir / f"{sanitize_ticker(valid_ticker)}_metrics.csv"
     build_evaluation_table(metrics_by_model).to_csv(path, index=False)
     logger.info("Da luu bao cao metric vao %s", path)
     return path
@@ -124,14 +132,16 @@ def save_prediction_plot(
     model_type: str,
     predictions: pd.DataFrame,
 ) -> Path:
-    """Luu bieu do Actual vs Predicted bang Matplotlib vao reports/charts."""
+    """Luu bieu do Actual vs Predicted bang Matplotlib vao reports/<ticker>/charts."""
 
     if predictions.empty:
         raise ValueError("Khong co du lieu du doan de ve bieu do.")
 
-    CHARTS_DIR.mkdir(parents=True, exist_ok=True)
-    safe_ticker = validate_ticker(ticker).replace(".", "_")
-    path = CHARTS_DIR / f"{safe_ticker}_{model_type}_prediction.png"
+    valid_ticker = validate_ticker(ticker)
+    charts_dir = ticker_charts_dir(valid_ticker)
+    charts_dir.mkdir(parents=True, exist_ok=True)
+    safe_ticker = sanitize_ticker(valid_ticker)
+    path = charts_dir / f"{safe_ticker}_{model_type}_prediction.png"
 
     fig, ax = plt.subplots(figsize=(11, 5))
     ax.plot(predictions[DATE_COLUMN], predictions["Actual"], label="Actual", linewidth=1.8)

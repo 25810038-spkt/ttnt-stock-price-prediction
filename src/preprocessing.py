@@ -7,7 +7,6 @@ from typing import Iterable
 
 import numpy as np
 import pandas as pd
-from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import MinMaxScaler, StandardScaler
 
 from src.config import DATE_COLUMN, PRICE_COLUMNS
@@ -43,8 +42,8 @@ def clean_stock_data(data: pd.DataFrame) -> pd.DataFrame:
 
     cleaned = cleaned.sort_values(DATE_COLUMN).drop_duplicates(subset=[DATE_COLUMN])
 
-    # Gia chung khoan la chuoi thoi gian, nen fill theo thu tu thoi gian de giu lien tuc.
-    cleaned[list(PRICE_COLUMNS)] = cleaned[list(PRICE_COLUMNS)].ffill().bfill()
+    # Chi forward-fill de khong lay thong tin tu tuong lai lap cho qua khu.
+    cleaned[list(PRICE_COLUMNS)] = cleaned[list(PRICE_COLUMNS)].ffill()
     cleaned = cleaned.dropna(subset=list(PRICE_COLUMNS))
     cleaned = cleaned[cleaned["Volume"] >= 0]
 
@@ -86,23 +85,6 @@ def time_series_train_test_split(
     return train_data, test_data
 
 
-def random_train_test_split(
-    features: pd.DataFrame,
-    target: pd.Series,
-    test_size: float = 0.2,
-    random_state: int = 42,
-) -> tuple[pd.DataFrame, pd.DataFrame, pd.Series, pd.Series]:
-    """Ham chia ngau nhien neu can so sanh, mac dinh he thong dung time-series split."""
-
-    return train_test_split(
-        features,
-        target,
-        test_size=test_size,
-        random_state=random_state,
-        shuffle=True,
-    )
-
-
 def create_lstm_sequences(
     features: np.ndarray,
     target: np.ndarray,
@@ -137,4 +119,3 @@ def create_lstm_sequences(
         np.asarray(sequence_dates),
         np.asarray(end_indices, dtype=np.int32),
     )
-

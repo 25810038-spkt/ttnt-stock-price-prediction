@@ -98,6 +98,25 @@ DISPLAY_COLUMN_LABELS = {
     "confidence": "Độ tin cậy",
     "recommendation": "Gợi ý",
     "reason": "Lý do",
+    "MAE": "MAE",
+    "MSE": "MSE",
+    "RMSE": "RMSE",
+    "R2 Score": "R² Score",
+    "MAPE": "MAPE (%)",
+}
+VND_VALUE_COLUMNS = {
+    "Open",
+    "High",
+    "Low",
+    "Close",
+    "Target",
+    "Actual",
+    "Predicted",
+    "Error",
+    "current_price",
+    "predicted_price",
+    "Giá ngày tới",
+    "Giá mốc cuối",
 }
 
 
@@ -148,10 +167,28 @@ def round_numeric(data: pd.DataFrame, digits: int = 4) -> pd.DataFrame:
     return rounded
 
 
+def format_vnd(value: object, suffix: str = "VND") -> str:
+    """Dinh dang gia tri so thanh tien Viet Nam dong de hien thi tren UI."""
+
+    if pd.isna(value):
+        return ""
+    try:
+        amount = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+    formatted = f"{amount:,.0f}".replace(",", ".")
+    return f"{formatted} {suffix}"
+
+
 def localize_columns(data: pd.DataFrame) -> pd.DataFrame:
     """Doi ten cac cot ky thuat sang tieng Viet khi hien thi tren UI."""
 
-    localized = data.rename(columns=DISPLAY_COLUMN_LABELS).copy()
+    display_data = data.copy()
+    for column in display_data.columns:
+        column_name = str(column)
+        if column_name in VND_VALUE_COLUMNS:
+            display_data[column] = display_data[column].apply(format_vnd)
+    localized = display_data.rename(columns=DISPLAY_COLUMN_LABELS).copy()
     seen: dict[str, int] = {}
     unique_columns: list[str] = []
     for column in localized.columns:
@@ -187,6 +224,7 @@ def make_price_chart(data: pd.DataFrame, ticker: str) -> go.Figure:
             mode="lines",
             name="Giá đóng cửa",
             line={"width": 1.8, "color": "#2563eb"},
+            hovertemplate="%{x}<br>Giá đóng cửa: %{y:,.0f} VND<extra></extra>",
         )
     )
     figure.update_layout(
@@ -196,6 +234,7 @@ def make_price_chart(data: pd.DataFrame, ticker: str) -> go.Figure:
         height=480,
         margin={"l": 20, "r": 20, "t": 60, "b": 20},
         xaxis_rangeslider_visible=False,
+        yaxis={"tickformat": ",.0f", "ticksuffix": " VND"},
     )
     return figure
 
@@ -211,6 +250,7 @@ def make_prediction_chart(predictions: pd.DataFrame, title: str) -> go.Figure:
             mode="lines",
             name="Giá thực tế",
             line={"width": 2, "color": "#111827"},
+            hovertemplate="%{x}<br>Giá thực tế: %{y:,.0f} VND<extra></extra>",
         )
     )
     figure.add_trace(
@@ -220,6 +260,7 @@ def make_prediction_chart(predictions: pd.DataFrame, title: str) -> go.Figure:
             mode="lines",
             name="Giá dự đoán",
             line={"width": 2, "color": "#dc2626"},
+            hovertemplate="%{x}<br>Giá dự đoán: %{y:,.0f} VND<extra></extra>",
         )
     )
     figure.update_layout(
@@ -229,6 +270,7 @@ def make_prediction_chart(predictions: pd.DataFrame, title: str) -> go.Figure:
         height=440,
         margin={"l": 20, "r": 20, "t": 60, "b": 20},
         hovermode="x unified",
+        yaxis={"tickformat": ",.0f", "ticksuffix": " VND"},
     )
     return figure
 
@@ -249,6 +291,7 @@ def make_forecast_chart(
                 y=forecast["Predicted"],
                 mode="lines+markers",
                 name=MODEL_DISPLAY_NAMES.get(model_type, model_type),
+                hovertemplate="%{x}<br>Giá dự đoán: %{y:,.0f} VND<extra></extra>",
             )
         )
     figure.add_hline(
@@ -264,6 +307,7 @@ def make_forecast_chart(
         height=420,
         margin={"l": 20, "r": 20, "t": 60, "b": 20},
         hovermode="x unified",
+        yaxis={"tickformat": ",.0f", "ticksuffix": " VND"},
     )
     return figure
 
@@ -280,7 +324,7 @@ def make_metric_chart(metrics_by_model: dict[str, dict[str, float]]) -> go.Figur
     figure.update_layout(
         title="So sánh chỉ số đánh giá",
         xaxis_title="Mô hình",
-        yaxis_title="Giá trị",
+        yaxis_title="Giá trị chỉ số",
         barmode="group",
         height=420,
         margin={"l": 20, "r": 20, "t": 60, "b": 20},
@@ -316,6 +360,9 @@ def render_training_result(result: TrainingResult) -> None:
 
     st.subheader(result.display_name)
     st.caption(f"Mô hình đã lưu: `{result.model_path}`")
+    prediction_chart_path = getattr(result, "prediction_chart_path", None)
+    if prediction_chart_path:
+        st.caption(f"Biểu đồ report đã lưu: `{prediction_chart_path}`")
     metrics_table = build_evaluation_table({result.model_type: result.metrics})
     st.dataframe(localize_columns(round_numeric(metrics_table)), use_container_width=True, hide_index=True)
     st.plotly_chart(
@@ -552,8 +599,9 @@ def main() -> None:
             st.session_state["signals"] = signals
 
             metrics_by_model = get_metrics_by_model(results)
-            save_metrics_report(ticker, metrics_by_model)
+            metrics_report_path = save_metrics_report(ticker, metrics_by_model)
             st.success("Huấn luyện và dự đoán hoàn tất.")
+            st.caption(f"Báo cáo metric đã lưu: `{metrics_report_path}`")
             for error in forecast_errors:
                 st.warning(error)
         except Exception as exc:
@@ -585,7 +633,7 @@ def main() -> None:
     summary_cols = st.columns(4)
     summary_cols[0].metric("Số dòng raw", f"{len(cleaned_data):,}")
     summary_cols[1].metric("Số dòng train", f"{len(training_data):,}")
-    summary_cols[2].metric("Giá hiện tại", f"{current_price:,.2f}")
+    summary_cols[2].metric("Giá hiện tại", format_vnd(current_price))
     summary_cols[3].metric("Ngày cuối", cleaned_data["Date"].max().date().isoformat())
 
     overview_tab, prediction_tab, analysis_tab, decision_tab, display_tab = st.tabs(

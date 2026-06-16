@@ -14,7 +14,6 @@ RAW_DATA_DIR = DATA_DIR / "raw"
 PROCESSED_DATA_DIR = DATA_DIR / "processed"
 MODEL_DIR = PROJECT_ROOT / "models"
 REPORTS_DIR = PROJECT_ROOT / "reports"
-CHARTS_DIR = REPORTS_DIR / "charts"
 
 STOCK_GROUPS: dict[str, tuple[str, ...]] = {
     "Công nghệ": ("FPT.VN", "CMG.VN", "VGI.VN"),
@@ -130,7 +129,7 @@ def ensure_directories() -> None:
         RAW_DATA_DIR,
         PROCESSED_DATA_DIR,
         MODEL_DIR,
-        CHARTS_DIR,
+        REPORTS_DIR,
     ):
         directory.mkdir(parents=True, exist_ok=True)
 
@@ -148,6 +147,45 @@ def sanitize_ticker(ticker: str) -> str:
     """Chuyen ma co phieu thanh ten file an toan."""
 
     return ticker.upper().replace(".", "_").replace("-", "_")
+
+
+def ticker_storage_label(ticker: str) -> str:
+    """Tra ve ten thu muc ngan gon theo ma co phieu, vi du FPT.VN -> FPT."""
+
+    valid_ticker = validate_ticker(ticker)
+    if valid_ticker.endswith(".VN"):
+        return valid_ticker.removesuffix(".VN")
+    return sanitize_ticker(valid_ticker)
+
+
+def ticker_report_label(ticker: str) -> str:
+    """Tra ve ten thu muc report ngan gon theo ma co phieu."""
+
+    return ticker_storage_label(ticker)
+
+
+def ticker_model_dir(ticker: str) -> Path:
+    """Tra ve thu muc luu model rieng cua tung ma co phieu."""
+
+    return MODEL_DIR / ticker_storage_label(ticker)
+
+
+def ticker_report_dir(ticker: str) -> Path:
+    """Tra ve thu muc report rieng cua tung ma co phieu."""
+
+    return REPORTS_DIR / ticker_report_label(ticker)
+
+
+def ticker_charts_dir(ticker: str) -> Path:
+    """Tra ve thu muc luu bieu do cua mot ma co phieu."""
+
+    return ticker_report_dir(ticker) / "charts"
+
+
+def ticker_metrics_dir(ticker: str) -> Path:
+    """Tra ve thu muc luu bang metric cua mot ma co phieu."""
+
+    return ticker_report_dir(ticker) / "metrics"
 
 
 def validate_ticker(ticker: str) -> str:
@@ -178,14 +216,14 @@ def model_path(ticker: str, model_type: str) -> Path:
     validate_model_type(model_type)
     safe_ticker = sanitize_ticker(ticker)
     if model_type == MODEL_LSTM:
-        return MODEL_DIR / f"{safe_ticker}_lstm_model.h5"
-    return MODEL_DIR / f"{safe_ticker}_{model_type}.pkl"
+        return ticker_model_dir(ticker) / f"{safe_ticker}_lstm_model.h5"
+    return ticker_model_dir(ticker) / f"{safe_ticker}_{model_type}.pkl"
 
 
 def lstm_metadata_path(ticker: str) -> Path:
     """Tra ve duong dan luu scaler va metadata cua LSTM."""
 
-    return MODEL_DIR / f"{sanitize_ticker(ticker)}_lstm_metadata.pkl"
+    return ticker_model_dir(ticker) / f"{sanitize_ticker(ticker)}_lstm_metadata.pkl"
 
 
 def validate_model_type(model_type: str) -> str:

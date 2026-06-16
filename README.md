@@ -38,8 +38,9 @@ Dự án được chia theo các layer trong tài liệu thiết kế:
 app.py                         # UI Layer - Streamlit
 data/raw/                      # CSV dữ liệu raw tải từ Yahoo Finance
 data/processed/                # CSV dữ liệu đã feature engineering
-models/                        # Model và metadata/scaler đã train
-reports/charts/                # Biểu đồ và bảng metric xuất ra file
+models/<MÃ>/                   # Model và metadata/scaler đã train theo từng mã, ví dụ models/FPT
+reports/<MÃ>/charts/           # Biểu đồ dự đoán theo từng mã, ví dụ reports/FPT/charts
+reports/<MÃ>/metrics/          # Bảng metric theo từng mã, ví dụ reports/FPT/metrics
 src/config.py                  # Cấu hình đường dẫn, ticker, model type
 src/data_loader.py             # Data Layer
 src/preprocessing.py           # Processing Layer - cleaning/split/scale
@@ -133,7 +134,8 @@ Trong giao diện Streamlit, bật tùy chọn `Cập nhật lại dữ liệu t
 - LSTM look-back mặc định là 60 ngày và có thể chỉnh trong UI.
 - Ngày dự đoán kế tiếp được ước lượng bằng ngày làm việc kế tiếp (`pandas.tseries.offsets.BDay`), chưa xử lý riêng lịch nghỉ lễ Việt Nam.
 - Forecast 5 ngày dùng cách dự đoán lặp. Vì tương lai chưa có Open/High/Low/Volume thật, hệ thống tạo OHLCV ước lượng từ giá dự đoán và volume trung bình gần nhất để tính tiếp feature kỹ thuật.
-- Model được lưu theo từng mã cổ phiếu, ví dụ `models/FPT_VN_linear_regression.pkl`, để tránh ghi đè khi train nhiều ticker.
+- Model được lưu theo từng mã cổ phiếu, ví dụ `models/FPT/FPT_VN_linear_regression.pkl`, để tránh ghi đè khi train nhiều ticker.
+- Report được lưu theo từng mã cổ phiếu, ví dụ `reports/FPT/charts/` và `reports/FPT/metrics/`, để dễ tra cứu khi train nhiều model.
 - Tín hiệu BUY/SELL/HOLD chỉ là tín hiệu hỗ trợ quyết định trong đồ án, không phải khuyến nghị đầu tư thực tế.
 
 ## Gợi ý cải thiện
