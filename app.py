@@ -98,9 +98,9 @@ DISPLAY_COLUMN_LABELS = {
     "confidence": "Độ tin cậy",
     "recommendation": "Gợi ý",
     "reason": "Lý do",
-    "MAE": "MAE",
-    "MSE": "MSE",
-    "RMSE": "RMSE",
+    "MAE": "MAE (VND)",
+    "MSE": "MSE (VND²)",
+    "RMSE": "RMSE (VND)",
     "R2 Score": "R² Score",
     "MAPE": "MAPE (%)",
 }
@@ -118,6 +118,8 @@ VND_VALUE_COLUMNS = {
     "Giá ngày tới",
     "Giá mốc cuối",
 }
+METRIC_INTEGER_COLUMNS = {"MAE", "MSE", "RMSE"}
+METRIC_DECIMAL_COLUMNS = {"R2 Score", "MAPE"}
 
 
 def load_pipeline_data(
@@ -180,6 +182,30 @@ def format_vnd(value: object, suffix: str = "VND") -> str:
     return f"{formatted} {suffix}"
 
 
+def format_integer_metric(value: object) -> str:
+    """Dinh dang metric dang so nguyen, tach hang nghin bang dau cham."""
+
+    if pd.isna(value):
+        return ""
+    try:
+        amount = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+    return f"{amount:,.0f}".replace(",", ".")
+
+
+def format_decimal_metric(value: object, digits: int = 4) -> str:
+    """Dinh dang metric khong co don vi nhu R2 Score va MAPE."""
+
+    if pd.isna(value):
+        return ""
+    try:
+        amount = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+    return f"{amount:.{digits}f}"
+
+
 def localize_columns(data: pd.DataFrame) -> pd.DataFrame:
     """Doi ten cac cot ky thuat sang tieng Viet khi hien thi tren UI."""
 
@@ -188,6 +214,10 @@ def localize_columns(data: pd.DataFrame) -> pd.DataFrame:
         column_name = str(column)
         if column_name in VND_VALUE_COLUMNS:
             display_data[column] = display_data[column].apply(format_vnd)
+        elif column_name in METRIC_INTEGER_COLUMNS:
+            display_data[column] = display_data[column].apply(format_integer_metric)
+        elif column_name in METRIC_DECIMAL_COLUMNS:
+            display_data[column] = display_data[column].apply(format_decimal_metric)
     localized = display_data.rename(columns=DISPLAY_COLUMN_LABELS).copy()
     seen: dict[str, int] = {}
     unique_columns: list[str] = []
@@ -470,7 +500,7 @@ def render_best_model(metrics_by_model: dict[str, dict[str, float]]) -> None:
     st.metric(
         "Mô hình tốt nhất",
         str(best_model["display_name"]),
-        f"RMSE = {float(best_model['primary_value']):,.4f}",
+        f"RMSE = {format_vnd(best_model['primary_value'])}",
     )
 
 
