@@ -6,14 +6,60 @@ Dự án triển khai hệ thống dự đoán giá cổ phiếu theo tài liệ
 
 Yêu cầu Python 3.11+.
 
+```bat
+py -3.11 -m venv .venv
+```
+
+Activate `.venv`:
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+Nếu PowerShell chặn script:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.venv\Scripts\Activate.ps1
+```
+
+CMD:
+
+```bat
+.venv\Scripts\activate.bat
+```
+
+Git Bash:
+
 ```bash
+source .venv/Scripts/activate
+```
+
+Cài thư viện:
+
+```bat
+python -m pip install --upgrade pip
 pip install -r requirements.txt
+```
+
+Deactivate `.venv`:
+
+```bat
+deactivate
 ```
 
 ## Chạy ứng dụng
 
-```bash
+Sau khi đã activate `.venv`:
+
+```bat
 streamlit run app.py
+```
+
+Hoặc chạy trực tiếp không cần activate:
+
+```bat
+.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
 Sau khi chạy, mở địa chỉ Streamlit hiển thị trong terminal, thường là `http://localhost:8501`.
