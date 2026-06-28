@@ -85,6 +85,37 @@ def build_evaluation_table(metrics_by_model: Mapping[str, Mapping[str, float]]) 
     return table[["Model", *[column for column in metric_columns if column in table.columns]]]
 
 
+def build_split_evaluation_table(
+    metrics_by_split_by_model: Mapping[str, Mapping[str, Mapping[str, float]]],
+) -> pd.DataFrame:
+    """Sinh bang metric theo Train/Validation/Test cho tung mo hinh."""
+
+    rows: list[dict[str, float | str]] = []
+    split_labels = {
+        "train": "Train",
+        "validation": "Validation",
+        "test": "Test",
+    }
+    for model_type, split_metrics in metrics_by_split_by_model.items():
+        for split_name in ("train", "validation", "test"):
+            metrics = split_metrics.get(split_name)
+            if not metrics:
+                continue
+            row: dict[str, float | str] = {
+                "Model": MODEL_DISPLAY_NAMES.get(model_type, model_type),
+                "Dataset": split_labels.get(split_name, split_name),
+            }
+            row.update({name: float(value) for name, value in metrics.items()})
+            rows.append(row)
+
+    if not rows:
+        return pd.DataFrame(columns=["Model", "Dataset", "MAE", "MSE", "RMSE", "R2 Score", "MAPE"])
+
+    table = pd.DataFrame(rows)
+    metric_columns = ["MAE", "MSE", "RMSE", "R2 Score", "MAPE"]
+    return table[["Model", "Dataset", *[column for column in metric_columns if column in table.columns]]]
+
+
 def select_best_model(
     metrics_by_model: Mapping[str, Mapping[str, float]],
     primary_metric: str = "RMSE",
@@ -115,14 +146,21 @@ def select_best_model(
     }
 
 
-def save_metrics_report(ticker: str, metrics_by_model: Mapping[str, Mapping[str, float]]) -> Path:
+def save_metrics_report(
+    ticker: str,
+    metrics_by_model: Mapping[str, Mapping[str, float]],
+    metrics_by_split_by_model: Mapping[str, Mapping[str, Mapping[str, float]]] | None = None,
+) -> Path:
     """Luu bang metric ra reports/<ticker>/metrics duoi dang CSV."""
 
     valid_ticker = validate_ticker(ticker)
     metrics_dir = ticker_metrics_dir(valid_ticker)
     metrics_dir.mkdir(parents=True, exist_ok=True)
     path = metrics_dir / f"{sanitize_ticker(valid_ticker)}_metrics.csv"
-    build_evaluation_table(metrics_by_model).to_csv(path, index=False)
+    if metrics_by_split_by_model:
+        build_split_evaluation_table(metrics_by_split_by_model).to_csv(path, index=False)
+    else:
+        build_evaluation_table(metrics_by_model).to_csv(path, index=False)
     logger.info("Da luu bao cao metric vao %s", path)
     return path
 

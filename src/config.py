@@ -69,6 +69,7 @@ TICKER_LABELS: dict[str, str] = {
 DATE_COLUMN = "Date"
 TARGET_COLUMN = "Target"
 TARGET_DATE_COLUMN = "TargetDate"
+ADJUSTED_CLOSE_COLUMN = "Adj Close"
 
 MODEL_LINEAR_REGRESSION = "linear_regression"
 MODEL_RANDOM_FOREST = "random_forest"
@@ -94,14 +95,21 @@ FEATURE_COLUMNS: tuple[str, ...] = (
     "MA_5",
     "MA_10",
     "MA_20",
+    "EMA_12",
+    "EMA_26",
     "RSI_14",
     "MACD",
     "MACD_Signal",
     "MACD_Hist",
     "Daily_Return",
+    "Volatility_10",
+    "High_Low_Spread",
+    "Open_Close_Return",
+    "Volume_Change",
 )
 
 DEFAULT_START_DATE = date(2020, 1, 1)
+DEFAULT_VALIDATION_SIZE = 0.1
 DEFAULT_TEST_SIZE = 0.2
 DEFAULT_LOOK_BACK_DAYS = 60
 DEFAULT_LSTM_EPOCHS = 20
@@ -109,6 +117,10 @@ DEFAULT_BATCH_SIZE = 32
 DEFAULT_FORECAST_HORIZON_DAYS = 5
 DEFAULT_SIGNAL_THRESHOLD_PERCENT = 2.0
 DEFAULT_TREND_THRESHOLD_PERCENT = 0.2
+DEFAULT_CEILING_FLOOR_THRESHOLD_PERCENT = 6.8
+DEFAULT_ABNORMAL_PRICE_CHANGE_PERCENT = 8.0
+DEFAULT_VOLUME_SPIKE_RATIO = 3.0
+DEFAULT_VOLUME_DROP_RATIO = 0.2
 RANDOM_STATE = 42
 
 
@@ -116,6 +128,7 @@ RANDOM_STATE = 42
 class TrainingConfig:
     """Cau hinh huan luyen co ban cho cac mo hinh."""
 
+    validation_size: float = DEFAULT_VALIDATION_SIZE
     test_size: float = DEFAULT_TEST_SIZE
     look_back_days: int = DEFAULT_LOOK_BACK_DAYS
     lstm_epochs: int = DEFAULT_LSTM_EPOCHS
@@ -186,6 +199,24 @@ def ticker_metrics_dir(ticker: str) -> Path:
     """Tra ve thu muc luu bang metric cua mot ma co phieu."""
 
     return ticker_report_dir(ticker) / "metrics"
+
+
+def ticker_history_dir(ticker: str) -> Path:
+    """Tra ve thu muc luu lich su du doan cua mot ma co phieu."""
+
+    return ticker_report_dir(ticker) / "history"
+
+
+def prediction_history_path(ticker: str) -> Path:
+    """Tra ve duong dan file CSV lich su du doan cua mot ma co phieu."""
+
+    return ticker_history_dir(ticker) / f"{sanitize_ticker(ticker)}_prediction_history.csv"
+
+
+def prediction_comparison_path(ticker: str) -> Path:
+    """Tra ve duong dan file CSV so sanh du doan voi gia thuc te."""
+
+    return ticker_history_dir(ticker) / f"{sanitize_ticker(ticker)}_prediction_comparison.csv"
 
 
 def validate_ticker(ticker: str) -> str:

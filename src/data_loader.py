@@ -9,6 +9,7 @@ from pathlib import Path
 import pandas as pd
 
 from src.config import (
+    ADJUSTED_CLOSE_COLUMN,
     DATE_COLUMN,
     PRICE_COLUMNS,
     processed_data_path,
@@ -50,8 +51,17 @@ def _normalize_yfinance_frame(data: pd.DataFrame) -> pd.DataFrame:
     if missing_columns:
         raise ValueError(f"Du lieu Yahoo Finance thieu cot: {missing_columns}")
 
-    normalized = normalized[required_columns].copy()
+    selected_columns = [*required_columns]
+    if ADJUSTED_CLOSE_COLUMN in normalized.columns:
+        selected_columns.append(ADJUSTED_CLOSE_COLUMN)
+
+    normalized = normalized[selected_columns].copy()
     normalized[DATE_COLUMN] = pd.to_datetime(normalized[DATE_COLUMN]).dt.tz_localize(None)
+    if ADJUSTED_CLOSE_COLUMN in normalized.columns:
+        normalized[ADJUSTED_CLOSE_COLUMN] = pd.to_numeric(
+            normalized[ADJUSTED_CLOSE_COLUMN],
+            errors="coerce",
+        )
     normalized = normalized.sort_values(DATE_COLUMN).drop_duplicates(subset=[DATE_COLUMN])
     return normalized.reset_index(drop=True)
 

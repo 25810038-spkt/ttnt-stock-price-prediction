@@ -33,6 +33,7 @@ models/*/*.keras
 # Generated reports
 reports/*/charts/*.png
 reports/*/metrics/*.csv
+reports/*/history/*.csv
 
 # Logs and local runtime files
 *.log

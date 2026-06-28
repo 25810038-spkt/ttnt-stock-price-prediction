@@ -43,13 +43,22 @@ def calculate_macd(
     return macd, signal, histogram
 
 
+def safe_divide(numerator: pd.Series, denominator: pd.Series) -> pd.Series:
+    """Chia hai Series va tra ve NaN khi mau so bang 0 de tranh inf."""
+
+    safe_denominator = denominator.replace(0, np.nan)
+    return numerator / safe_denominator
+
+
 def add_technical_features(data: pd.DataFrame) -> pd.DataFrame:
-    """Them MA, RSI, MACD, Daily Return va target ngay giao dich ke tiep."""
+    """Them cac feature ky thuat va target ngay giao dich ke tiep."""
 
     if data.empty:
         raise ValueError("Khong the tao feature tu DataFrame rong.")
-    if DATE_COLUMN not in data.columns or "Close" not in data.columns:
-        raise ValueError("Du lieu can co cot Date va Close de tao feature.")
+    required_price_columns = [DATE_COLUMN, "Open", "High", "Low", "Close", "Volume"]
+    missing_columns = [column for column in required_price_columns if column not in data.columns]
+    if missing_columns:
+        raise ValueError(f"Du lieu thieu cot de tao feature: {missing_columns}")
 
     featured = data.copy().sort_values(DATE_COLUMN).reset_index(drop=True)
 
@@ -57,6 +66,8 @@ def add_technical_features(data: pd.DataFrame) -> pd.DataFrame:
     featured["MA_5"] = featured["Close"].rolling(window=5, min_periods=5).mean()
     featured["MA_10"] = featured["Close"].rolling(window=10, min_periods=10).mean()
     featured["MA_20"] = featured["Close"].rolling(window=20, min_periods=20).mean()
+    featured["EMA_12"] = featured["Close"].ewm(span=12, adjust=False).mean()
+    featured["EMA_26"] = featured["Close"].ewm(span=26, adjust=False).mean()
     featured["RSI_14"] = calculate_rsi(featured["Close"], window=14)
 
     macd, macd_signal, macd_hist = calculate_macd(featured["Close"])
@@ -64,6 +75,10 @@ def add_technical_features(data: pd.DataFrame) -> pd.DataFrame:
     featured["MACD_Signal"] = macd_signal
     featured["MACD_Hist"] = macd_hist
     featured["Daily_Return"] = featured["Close"].pct_change()
+    featured["Volatility_10"] = featured["Daily_Return"].rolling(window=10, min_periods=10).std()
+    featured["High_Low_Spread"] = safe_divide(featured["High"] - featured["Low"], featured["Close"])
+    featured["Open_Close_Return"] = safe_divide(featured["Close"] - featured["Open"], featured["Open"])
+    featured["Volume_Change"] = featured["Volume"].pct_change()
 
     # Target la gia Close cua ngay giao dich ke tiep, tranh hoc truc tiep Close cung ngay.
     featured[TARGET_COLUMN] = featured["Close"].shift(-1)
@@ -73,6 +88,7 @@ def add_technical_features(data: pd.DataFrame) -> pd.DataFrame:
             pd.Timestamp(featured.loc[featured.index[-1], DATE_COLUMN]) + BDay(1)
         )
 
+    # Chuyen inf thanh NaN de prepare_model_data loai bo truoc khi train/predict.
     featured = featured.replace([np.inf, -np.inf], np.nan)
     logger.info("Da tao dac trung ky thuat cho %s dong", len(featured))
     return featured
@@ -90,4 +106,3 @@ def prepare_model_data(data: pd.DataFrame, drop_missing_target: bool = True) -> 
     if prepared.empty:
         raise ValueError("Du lieu sau feature engineering bi rong.")
     return prepared
-

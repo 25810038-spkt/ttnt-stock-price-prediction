@@ -2,383 +2,730 @@
 
 ## 1. Tổng quan hệ thống
 
-Hệ thống được xây dựng nhằm dự đoán giá cổ phiếu dựa trên dữ liệu lịch sử giao dịch bằng các mô hình Machine Learning và Deep Learning.
+Hệ thống dự đoán giá cổ phiếu được xây dựng bằng Python, Streamlit, Scikit-Learn và TensorFlow/Keras. Mục tiêu là tải dữ liệu lịch sử từ Yahoo Finance, xử lý dữ liệu chuỗi thời gian, huấn luyện nhiều mô hình Machine Learning/Deep Learning, đánh giá mô hình, dự đoán giá đóng cửa trong tương lai và sinh tín hiệu BUY/SELL/HOLD mang tính tham khảo.
 
-Hệ thống dự kiến hỗ trợ dự đoán cho 03 mã cổ phiếu trên thị trường chứng khoán Việt Nam. Dữ liệu đầu vào được thu thập từ Yahoo Finance thông qua thư viện `yfinance`.
+Dữ liệu đầu vào được lấy từ Yahoo Finance thông qua thư viện `yfinance`. Hệ thống hiện hỗ trợ nhiều nhóm cổ phiếu Việt Nam, không chỉ 03 mã ban đầu.
+
+Các mã đang được cấu hình trong `src/config.py`:
+
+- Nhóm Công nghệ: `FPT.VN`, `CMG.VN`, `VGI.VN`
+- Nhóm Ngân hàng: `VCB.VN`, `TCB.VN`, `MBB.VN`, `ACB.VN`, `CTG.VN`, `BID.VN`, `VPB.VN`
+- Nhóm Thép - Công nghiệp: `HPG.VN`, `HSG.VN`, `NKG.VN`
+- Nhóm Bán lẻ - Tiêu dùng: `MWG.VN`, `FRT.VN`, `PNJ.VN`, `VNM.VN`
+- Nhóm Bất động sản - Khu công nghiệp: `KBC.VN`, `IDC.VN`, `KDH.VN`, `NLG.VN`, `VHM.VN`, `VIC.VN`
+- Nhóm Năng lượng - Dầu khí: `PVD.VN`, `PVT.VN`, `POW.VN`, `GAS.VN`
+- Nhóm Logistics - Cảng biển: `GMD.VN`, `HAH.VN`, `VSC.VN`
+- Nhóm Hóa chất - Phân bón: `DCM.VN`, `DPM.VN`, `DGC.VN`
+- Nhóm Tài nguyên - Khoáng sản: `MSR.VN`
 
 ---
 
-## 2. Kiến trúc tổng thể hệ thống
+## 2. Kiến trúc tổng thể
 
 ```mermaid
 flowchart TD
     A[Yahoo Finance] --> B[Data Layer]
     B --> C[Processing Layer]
     C --> D[AI Model Layer]
-    D --> E[Evaluation Layer]
-    D --> F[Signal Generation Layer]
-    E --> G[UI Layer]
-    F --> G
-    G --> H[Người dùng]
+    C --> E[Risk Analysis Layer]
+    D --> F[Evaluation Layer]
+    D --> G[Prediction Layer]
+    G --> H[Signal Generation Layer]
+    E --> H
+    H --> I[Prediction History Layer]
+    F --> J[UI Layer]
+    G --> J
+    H --> J
+    I --> J
+    E --> J
+    J --> K[Người dùng]
 ```
+
+Hệ thống được chia thành các lớp chính:
+
+- `Data Layer`: tải, cập nhật, lưu dữ liệu thô và dữ liệu đã xử lý.
+- `Processing Layer`: làm sạch, tạo đặc trưng, chia tập dữ liệu, chuẩn hóa dữ liệu.
+- `AI Model Layer`: huấn luyện Linear Regression, Random Forest Regressor và Long Short-Term Memory.
+- `Prediction Layer`: load lại model đã train, dự đoán ngày tiếp theo hoặc nhiều ngày tiếp theo.
+- `Evaluation Layer`: tính metric, so sánh mô hình, lưu báo cáo.
+- `Risk Analysis Layer`: phân tích cảnh báo trạng thái, biến động bất thường và ảnh hưởng giá điều chỉnh.
+- `Signal Generation Layer`: sinh tín hiệu BUY/SELL/HOLD kết hợp cảnh báo rủi ro.
+- `Prediction History Layer`: lưu lịch sử dự đoán và đối chiếu với giá thực tế khi có dữ liệu mới.
+- `UI Layer`: dashboard Streamlit để train, predict, phân tích feature, xem lịch sử và rủi ro.
 
 ---
 
-## 3. Luồng xử lý dữ liệu
+## 3. Bản đồ module source code
+
+| File | Vai trò chính |
+|---|---|
+| `app.py` | Giao diện Streamlit, điều phối tải dữ liệu, train, predict, hiển thị dashboard, chart, metric, risk và history. |
+| `src/config.py` | Cấu hình đường dẫn, danh sách ticker, feature columns, model types, tham số mặc định, helper tạo đường dẫn lưu model/report. |
+| `src/data_loader.py` | Tải dữ liệu từ Yahoo Finance bằng `yfinance`, chuẩn hóa DataFrame OHLCV, lưu `data/raw`, lưu `data/processed`. |
+| `src/preprocessing.py` | Làm sạch dữ liệu, xử lý missing value bằng forward-fill, chia Train/Validation/Test theo thời gian, chuẩn hóa dữ liệu, tạo sequence LSTM. |
+| `src/feature_engineering.py` | Tạo các chỉ báo kỹ thuật, `Target = Close(t+1)` và `TargetDate`. |
+| `src/train_model.py` | Huấn luyện Linear Regression, Random Forest Regressor, Long Short-Term Memory; lưu model, scaler, metadata và prediction chart. |
+| `src/predict.py` | Tải mô hình đã huấn luyện, dự đoán 1 ngày hoặc dự đoán nhiều ngày bằng cơ chế lặp. |
+| `src/evaluate.py` | Tính MAE, MSE, RMSE, R² Score, MAPE; tạo bảng đánh giá; lưu metric CSV và biểu đồ PNG. |
+| `src/signal_generator.py` | Sinh tín hiệu BUY/SELL/HOLD, xu hướng UP/DOWN/SIDEWAYS, độ tin cậy và lý do. |
+| `src/risk_analysis.py` | Phân tích cảnh báo rủi ro: Adj Close, trạng thái suy luận, tăng trần/giảm sàn, biến động giá, volume đột biến. |
+| `src/prediction_history.py` | Lưu lịch sử dự đoán và so sánh dự đoán với giá thực tế khi đã có dữ liệu mới. |
+| `cmd_train_test_evaluate.md` | Tài liệu lệnh thủ công để huấn luyện, kiểm thử, đánh giá và dự đoán bằng dòng lệnh. |
+
+---
+
+## 4. Luồng xử lý dữ liệu end-to-end
 
 ```mermaid
 flowchart TD
-    A[Thu thập dữ liệu cổ phiếu] --> B[Lưu dữ liệu thô]
-    B --> C[Làm sạch dữ liệu]
-    C --> D[Tạo đặc trưng kỹ thuật]
-    D --> E[Tạo Target và TargetDate]
-    E --> F[Loại bỏ dữ liệu thiếu]
-    F --> G[Chia Train/Test theo thời gian]
-    G --> H[Chuẩn hóa dữ liệu]
-    H --> I[Huấn luyện mô hình]
-    I --> J[Đánh giá mô hình]
-    J --> K[Dự đoán giá cổ phiếu]
-    K --> L[Sinh tín hiệu BUY/SELL/HOLD]
-    L --> M[Hiển thị kết quả trên giao diện]
+    A[Người dùng chọn ticker và khoảng thời gian] --> B[Tải hoặc cập nhật dữ liệu từ Yahoo Finance]
+    B --> C[Lưu dữ liệu thô vào data/raw]
+    C --> D[Làm sạch OHLCV]
+    D --> E[Tạo feature kỹ thuật]
+    E --> F[Tạo Target = Close t+1 và TargetDate]
+    F --> G[Loại NaN/inf trước train]
+    G --> H[Chia Huấn luyện/Xác thực/Kiểm thử theo thời gian]
+    H --> I[Học bộ chuẩn hóa trên tập huấn luyện]
+    I --> J[Áp dụng chuẩn hóa cho tập xác thực và kiểm thử]
+    J --> K[Huấn luyện mô hình]
+    K --> L[Đánh giá Train/Validation/Test]
+    L --> M[Lưu model, scaler, metadata, metric, chart]
+    M --> N[Tải mô hình để dự đoán]
+    N --> O[Sinh tín hiệu BUY/SELL/HOLD]
+    O --> P[Lưu lịch sử dự đoán]
+    P --> Q[Hiển thị trên Streamlit Dashboard]
 ```
+
+Các ràng buộc chuỗi thời gian:
+
+- Dữ liệu luôn được sắp xếp theo `Date` từ cũ đến mới.
+- Không shuffle khi chia dữ liệu.
+- Train nằm trước Validation, Validation nằm trước Test.
+- Scaler chỉ fit trên Train Set, sau đó transform Validation/Test.
+- Không đưa `Date`, `Target`, `TargetDate` vào input model.
+- `Target` là giá đóng cửa của ngày giao dịch kế tiếp: `Close(t+1)`.
+- `TargetDate` chỉ dùng để hiển thị và đối chiếu, không dùng làm feature.
+- Các dòng thiếu sau feature engineering được loại bỏ trước khi train.
+- Linear Regression, Random Forest Regressor và Long Short-Term Memory được so sánh trên cùng quy trình chia dữ liệu.
 
 ---
 
-## 4. Data Layer
+## 5. Data Layer
 
-### Vai trò
+### File triển khai
 
-Data Layer chịu trách nhiệm thu thập, lưu trữ và quản lý dữ liệu đầu vào cho toàn bộ hệ thống.
+- `src/data_loader.py`
+- `src/config.py`
 
 ### Chức năng
 
-- Thu thập dữ liệu lịch sử giá cổ phiếu.
-- Hỗ trợ thu thập dữ liệu theo mã cổ phiếu.
-- Lưu trữ dữ liệu thô ở dạng CSV.
-- Cung cấp dữ liệu đầu vào cho tầng xử lý.
+- Tải dữ liệu lịch sử cổ phiếu từ Yahoo Finance qua `yfinance`.
+- Chuẩn hóa dữ liệu về các cột:
+  - `Date`
+  - `Open`
+  - `High`
+  - `Low`
+  - `Close`
+  - `Volume`
+  - `Adj Close` nếu Yahoo Finance cung cấp
+- Hỗ trợ cập nhật dữ liệu mới:
+  - Nếu file raw chưa có đủ khoảng thời gian được chọn thì hệ thống tải bổ sung.
+  - Nếu người dùng bật cập nhật lại dữ liệu thì hệ thống tải mới từ Yahoo Finance.
+- Lưu dữ liệu thô:
+  - `data/raw/<TICKER>.csv`
+- Lưu dữ liệu đã xử lý:
+  - `data/processed/<TICKER>_processed.csv`
 
-### Nguồn dữ liệu
+### Ghi chú
 
-- Yahoo Finance
-- Thư viện `yfinance`
-
-### Dữ liệu sử dụng
-
-- Date
-- Open
-- High
-- Low
-- Close
-- Volume
-
-### Công nghệ
-
-- Python
-- yfinance
-- pandas
-- CSV
+`yfinance` xử lý ngày kết thúc theo dạng exclusive, vì vậy code cộng thêm 1 ngày khi gọi API để lấy đủ dữ liệu đến ngày người dùng chọn.
 
 ---
 
-## 5. Processing Layer
+## 6. Processing Layer
 
-### Vai trò
+### File triển khai
 
-Processing Layer xử lý dữ liệu thô thành dữ liệu phù hợp để đưa vào các mô hình dự đoán.
+- `src/preprocessing.py`
+- `src/feature_engineering.py`
 
-### Chức năng
+### Làm sạch dữ liệu
 
-- Làm sạch dữ liệu.
-- Xử lý dữ liệu thiếu.
-- Chuẩn hóa dữ liệu.
-- Tạo đặc trưng mới.
-- Chia dữ liệu thành tập Train/Test.
-- Tạo dữ liệu chuỗi thời gian cho mô hình LSTM.
+`clean_stock_data()` thực hiện:
 
-### Feature Engineering dự kiến
+- Chuẩn hóa cột `Date`.
+- Ép kiểu các cột OHLCV về numeric.
+- Sắp xếp theo thời gian.
+- Xóa duplicate theo `Date`.
+- Dùng forward-fill cho OHLCV và `Adj Close` nếu có.
+- Không dùng backward-fill để tránh lấy thông tin tương lai lấp cho quá khứ.
+- Loại bỏ dòng còn thiếu OHLCV.
+- Loại bỏ dòng có `Volume < 0`.
 
-- Moving Average (MA)
-- RSI
-- MACD
-- Daily Return
+### Feature Engineering
 
-### Luồng xử lý trong Processing Layer
+Bộ feature đầu vào hiện tại được khai báo tại `FEATURE_COLUMNS` trong `src/config.py`:
 
-```mermaid
-flowchart TD
-    A[Dữ liệu thô] --> B[Kiểm tra dữ liệu thiếu]
-    B --> C[Làm sạch dữ liệu]
-    C --> D[Chuẩn hóa dữ liệu]
-    D --> E[Tạo đặc trưng kỹ thuật]
-    E --> F[Chia Train/Test]
-    F --> G[Dữ liệu sẵn sàng huấn luyện]
-```
+- `Open`
+- `High`
+- `Low`
+- `Close`
+- `Volume`
+- `MA_5`
+- `MA_10`
+- `MA_20`
+- `EMA_12`
+- `EMA_26`
+- `RSI_14`
+- `MACD`
+- `MACD_Signal`
+- `MACD_Hist`
+- `Daily_Return`
+- `Volatility_10`
+- `High_Low_Spread`
+- `Open_Close_Return`
+- `Volume_Change`
 
-### Công nghệ
+Ý nghĩa chính:
 
-- pandas
-- NumPy
-- scikit-learn
+- `MA_5`, `MA_10`, `MA_20`: đường trung bình động giúp học xu hướng ngắn và trung hạn.
+- `EMA_12`, `EMA_26`: đường trung bình động hàm mũ, phản ứng nhanh hơn với biến động gần đây.
+- `RSI_14`: chỉ báo động lượng, hỗ trợ nhận diện vùng tăng/giảm mạnh.
+- `MACD`, `MACD_Signal`, `MACD_Hist`: nhóm chỉ báo động lượng và xu hướng.
+- `Daily_Return`: tỷ suất thay đổi giá đóng cửa theo ngày.
+- `Volatility_10`: độ biến động 10 phiên gần nhất.
+- `High_Low_Spread`: biên độ dao động trong ngày, tính bằng `(High - Low) / Close`.
+- `Open_Close_Return`: tỷ suất thay đổi từ mở cửa đến đóng cửa, tính bằng `(Close - Open) / Open`.
+- `Volume_Change`: tỷ lệ thay đổi khối lượng so với phiên trước.
+
+Sau khi tạo feature:
+
+- `inf` và `-inf` được chuyển thành `NaN`.
+- Khi train, hệ thống drop các dòng thiếu feature hoặc thiếu `Target`.
+- Khi predict, hệ thống cho phép dòng cuối không có `Target` để dự đoán ngày kế tiếp.
+
+### Chia dữ liệu
+
+`time_series_train_validation_test_split()` chia dữ liệu theo thời gian:
+
+- Train Set: phần đầu chuỗi.
+- Validation Set: phần giữa chuỗi.
+- Test Set: phần cuối chuỗi.
+
+Tỷ lệ mặc định:
+
+- Validation: `0.1`
+- Test: `0.2`
+
+UI cho phép người dùng thay đổi tỷ lệ này trong giới hạn an toàn.
+
+### Chuẩn hóa dữ liệu
+
+- Linear Regression và Random Forest Regressor dùng `StandardScaler`.
+- Long Short-Term Memory dùng `MinMaxScaler` cho feature và target.
+- Scaler chỉ được fit trên Train Set.
+- Validation/Test chỉ được transform bằng scaler đã fit từ Train Set.
 
 ---
 
-## 6. AI Model Layer
+## 7. AI Model Layer
 
-### Vai trò
+### File triển khai
 
-AI Model Layer chịu trách nhiệm xây dựng, huấn luyện và dự đoán giá cổ phiếu bằng nhiều mô hình AI khác nhau.
+- `src/train_model.py`
 
-### Các mô hình sử dụng
+### Mô hình hỗ trợ
 
 #### Linear Regression
 
-- Mô hình hồi quy tuyến tính.
-- Được sử dụng làm mô hình cơ sở để so sánh.
+- Dùng `sklearn.linear_model.LinearRegression`.
+- Đóng vai trò mô hình baseline.
+- Không tinh chỉnh hyperparameter.
 
-#### Random Forest
+#### Random Forest Regressor
 
-- Mô hình gồm nhiều cây quyết định.
-- Có khả năng học các quan hệ phi tuyến.
-- Giúp giảm hiện tượng overfitting.
+- Dùng `sklearn.ensemble.RandomForestRegressor`.
+- Có tập candidate cấu hình:
+  - `n_estimators=150`, `min_samples_leaf=1`
+  - `n_estimators=200`, `min_samples_leaf=2`
+  - `n_estimators=300`, `min_samples_leaf=3`
+- Chọn cấu hình tốt nhất dựa trên Validation RMSE.
+- Lưu `selection_info` vào artifact.
 
-#### LSTM
+#### Long Short-Term Memory
 
-- Long Short-Term Memory.
-- Là mạng nơ-ron phù hợp với dữ liệu chuỗi thời gian.
-- Có khả năng ghi nhớ thông tin quá khứ để dự đoán giá trong tương lai.
+- Dùng TensorFlow/Keras.
+- Input là chuỗi nhiều ngày liên tiếp, mặc định `look_back_days = 60`.
+- `shuffle=False` khi train để giữ bản chất chuỗi thời gian.
+- Dùng `EarlyStopping(monitor="val_loss", patience=5, restore_best_weights=True)`.
 
-### Kiến trúc tầng mô hình
+Kiến trúc LSTM:
 
 ```mermaid
 flowchart TD
-    A[Dữ liệu sau tiền xử lý] --> B{Chọn mô hình}
-    B --> C[Linear Regression]
-    B --> D[Random Forest]
-    B --> E[LSTM]
-    C --> F[Kết quả dự đoán]
-    D --> F
-    E --> F
+    A[Input look_back_days x feature_count] --> B[LSTM 64 units]
+    B --> C[Dropout 0.2]
+    C --> D[Dense 25 ReLU]
+    D --> E[Dense 1]
+    E --> F[Predicted Close]
+```
+
+### Kết quả huấn luyện
+
+Mỗi lần train trả về `TrainingResult`, gồm:
+
+- Đường dẫn model.
+- Đường dẫn chart báo cáo.
+- Train metrics.
+- Validation metrics.
+- Test metrics.
+- Predictions trên Train/Validation/Test.
+- Split sizes.
+
+### Lưu model
+
+Model được lưu theo từng ticker:
+
+```text
+models/<TICKER_LABEL>/
+├── <TICKER>_linear_regression.pkl
+├── <TICKER>_random_forest.pkl
+├── <TICKER>_lstm_model.h5
+└── <TICKER>_lstm_metadata.pkl
+```
+
+Ví dụ:
+
+```text
+models/FPT/FPT_VN_linear_regression.pkl
+models/FPT/FPT_VN_random_forest.pkl
+models/FPT/FPT_VN_lstm_model.h5
+models/FPT/FPT_VN_lstm_metadata.pkl
 ```
 
 ---
 
-## 7. Kiến trúc LSTM dự kiến
+## 8. Prediction Layer
 
-```mermaid
-flowchart TD
-    A[Input Sequence] --> B[LSTM Layer]
-    B --> C[Dropout Layer]
-    C --> D[Dense Layer 25 neurons]
-    D --> E[Dense Layer 1 neuron]
-    E --> F[Predicted Close Price]
-```
+### File triển khai
 
-### Công nghệ
+- `src/predict.py`
 
-- scikit-learn
-- TensorFlow
-- Keras
+### Chức năng
+
+- Tải mô hình đã huấn luyện từ thư mục `models/<TICKER_LABEL>/`.
+- Load scaler và metadata tương ứng.
+- Dự đoán giá đóng cửa ngày giao dịch kế tiếp.
+- Dự đoán nhiều ngày tiếp theo bằng forecast lặp.
+- Tạo bảng forecast gồm:
+  - `Step`
+  - `Date`
+  - `Predicted`
+  - `ChangePercent`
+  - `StepChangePercent`
+  - `Trend`
+  - `Model`
+  - `ModelType`
+
+### Forecast nhiều ngày
+
+Vì tương lai chưa có Open/High/Low/Volume thật, hệ thống tạo dòng OHLCV ước lượng cho từng bước forecast:
+
+- `Open`: giá đóng cửa của bước trước.
+- `Close`: giá dự đoán.
+- `High`: lớn hơn giữa giá trước đó và giá dự đoán, cộng biên độ 0.5%.
+- `Low`: nhỏ hơn giữa giá trước đó và giá dự đoán, trừ biên độ 0.5%.
+- `Volume`: trung bình 5 phiên gần nhất.
+
+Đây là giả định kỹ thuật để có thể tạo lại feature cho bước dự đoán tiếp theo. Sai số có thể tích lũy khi dự đoán nhiều ngày.
 
 ---
 
-## 8. Evaluation Layer
+## 9. Evaluation Layer
 
-### Vai trò
+### File triển khai
 
-Evaluation Layer đánh giá và so sánh hiệu quả của các mô hình dự đoán.
+- `src/evaluate.py`
 
 ### Chỉ số đánh giá
 
-- MAE: Sai số tuyệt đối trung bình.
-- MSE: Sai số bình phương trung bình.
-- RMSE: Căn bậc hai của MSE.
-- R² Score: Mức độ mô hình giải thích được dữ liệu.
-- MAPE: Sai số trung bình theo phần trăm.
+- `MAE`: sai số tuyệt đối trung bình, cùng đơn vị với giá cổ phiếu.
+- `MSE`: sai số bình phương trung bình, đơn vị bình phương của giá.
+- `RMSE`: căn bậc hai của MSE, cùng đơn vị với giá cổ phiếu.
+- `R² Score`: mức độ mô hình giải thích được biến động dữ liệu.
+- `MAPE`: sai số phần trăm tuyệt đối trung bình.
 
-### Luồng đánh giá mô hình
+### Chức năng
 
-```mermaid
-flowchart TD
-    A[Giá trị thực tế] --> C[Evaluation Layer]
-    B[Giá trị dự đoán] --> C
-    C --> D[MAE]
-    C --> E[MSE]
-    C --> F[RMSE]
-    C --> G[R2 Score]
-    C --> H[MAPE]
-    D --> I[Bảng so sánh mô hình]
-    E --> I
-    F --> I
-    G --> I
-    H --> I
+- Tính metric cho Train/Validation/Test.
+- Tạo bảng so sánh các mô hình.
+- Chọn mô hình tốt nhất theo RMSE.
+- Lưu metric:
+  - `reports/<TICKER_LABEL>/metrics/<TICKER>_metrics.csv`
+- Lưu chart Actual vs Predicted bằng Matplotlib:
+  - `reports/<TICKER_LABEL>/charts/<TICKER>_<MODEL>_prediction.png`
+
+Trong UI, biểu đồ tương tác dùng Plotly. Matplotlib chỉ dùng để sinh file PNG báo cáo.
+
+---
+
+## 10. Risk Analysis Layer
+
+### File triển khai
+
+- `src/risk_analysis.py`
+
+### Vai trò
+
+Risk Analysis Layer cảnh báo các yếu tố có thể làm kết quả dự đoán kém tin cậy hoặc cần người dùng lưu ý trước khi đọc tín hiệu BUY/SELL/HOLD.
+
+### Chức năng
+
+- Kiểm tra chênh lệch giữa `Close` và `Adj Close` để phát hiện ảnh hưởng của cổ tức, chia tách hoặc thưởng cổ phiếu nếu Yahoo Finance cung cấp dữ liệu.
+- Kiểm tra trạng thái giao dịch suy luận từ dữ liệu:
+  - dữ liệu quá cũ,
+  - nhiều phiên volume bằng 0,
+  - khả năng cần kiểm tra hạn chế/đình chỉ/hủy niêm yết.
+- Phát hiện tăng trần liên tiếp.
+- Phát hiện giảm sàn liên tiếp.
+- Phát hiện biến động giá bất thường.
+- Phát hiện khối lượng giao dịch tăng/giảm đột biến.
+
+### Giới hạn dữ liệu
+
+Yahoo Finance không cung cấp trạng thái chính thức như cảnh báo, kiểm soát, hạn chế giao dịch, đình chỉ giao dịch hoặc hủy niêm yết. Vì vậy các cảnh báo trạng thái trong hệ thống là cảnh báo suy luận từ dữ liệu giá và volume, không thay thế công bố chính thức từ sở giao dịch.
+
+---
+
+## 11. Signal Generation Layer
+
+### File triển khai
+
+- `src/signal_generator.py`
+
+### Vai trò
+
+Sinh tín hiệu hỗ trợ quyết định dựa trên giá hiện tại, giá dự đoán, phần trăm biến động, xu hướng và mức rủi ro.
+
+### Công thức phần trăm biến động
+
+```text
+% biến động = ((Giá dự đoán - Giá hiện tại) / Giá hiện tại) * 100%
+```
+
+### Quy tắc sinh tín hiệu
+
+- `BUY`: giá dự đoán tăng vượt ngưỡng và xu hướng là `UP`.
+- `SELL`: giá dự đoán giảm vượt ngưỡng và xu hướng là `DOWN`.
+- `HOLD`: biến động chưa đủ lớn, xu hướng chưa xác nhận hoặc rủi ro làm tín hiệu không đủ tin cậy.
+
+Ngưỡng mặc định:
+
+- Ngưỡng tín hiệu: `2%`
+- Ngưỡng xác định xu hướng trung lập: `0.2%`
+
+### Kết hợp rủi ro
+
+- Nếu rủi ro `HIGH` và tín hiệu ban đầu là `BUY`, hệ thống hạ tín hiệu về `HOLD`.
+- Nếu rủi ro `MEDIUM` hoặc `HIGH`, lý do tín hiệu sẽ kèm cảnh báo rủi ro.
+
+Tín hiệu BUY/SELL/HOLD chỉ mang tính tham khảo trong phạm vi đồ án, không phải khuyến nghị đầu tư thực tế.
+
+---
+
+## 12. Prediction History Layer
+
+### File triển khai
+
+- `src/prediction_history.py`
+
+### Chức năng
+
+- Lưu lịch sử dự đoán sau mỗi lần Train/Predict.
+- Lưu nhiều mốc dự đoán theo từng model.
+- Đối chiếu dự đoán với giá thực tế khi `target_date` đã xuất hiện trong dữ liệu mới.
+- Tính sai số:
+  - `error`
+  - `absolute_error`
+  - `error_percent`
+
+### Dữ liệu lịch sử
+
+Các cột được lưu:
+
+- `ticker`
+- `prediction_date`
+- `current_price`
+- `predicted_price`
+- `target_date`
+- `trend`
+- `change_percent`
+- `signal`
+- `model_type`
+- `model_name`
+- `risk_level`
+- `risk_notes`
+
+### Đường dẫn lưu
+
+```text
+reports/<TICKER_LABEL>/history/
+├── <TICKER>_prediction_history.csv
+└── <TICKER>_prediction_comparison.csv
 ```
 
 ---
 
-## 9. Signal Generation Layer
+## 13. UI Layer
 
-### Vai trò
+### File triển khai
 
-Signal Generation Layer sinh tín hiệu giao dịch để hỗ trợ quyết định đầu tư.
-
-### Chức năng
-
-- Sinh tín hiệu BUY (mua).
-- Sinh tín hiệu SELL (bán).
-- Sinh tín hiệu HOLD (giữ).
-
-### Cách tính tín hiệu
-
-```
-BUY:  Giá dự đoán > Giá hiện tại + ngưỡng tăng và xu hướng tăng
-SELL: Giá dự đoán < Giá hiện tại - ngưỡng giảm và xu hướng giảm
-HOLD: Khác BUY và SELL
-```
-
-### Công nghệ
-
-- Python
-- NumPy
-
----
-
-## 10. UI Layer
-
-### Vai trò
-
-UI Layer cung cấp giao diện trực quan để người dùng thao tác với hệ thống.
-
-### Chức năng
-
-**Chức năng dự đoán chính:**
-- Chọn mã cổ phiếu.
-- Dự đoán giá đóng cửa ngày tiếp theo.
-- Dự đoán giá đóng cửa 5 ngày tiếp theo.
-- Dự đoán xu hướng (Tăng/Giảm).
-- Dự đoán phần trăm biến động.
-
-**Chức năng phân tích:**
-- So sánh kết quả: Linear Regression, Random Forest, LSTM.
-- Chọn mô hình tốt nhất dựa trên các chỉ số đánh giá.
-
-**Chức năng hỗ trợ quyết định:**
-- Sinh tín hiệu BUY / SELL / HOLD.
-- Hiển thị gợi ý giao dịch.
-
-**Hiển thị:**
-- Biểu đồ giá thực tế.
-- Biểu đồ giá dự đoán.
-- Biểu đồ xu hướng.
-- Bảng so sánh chỉ số: MAE, MSE, RMSE, R², MAPE.
-- Tín hiệu giao dịch (BUY/SELL/HOLD).
+- `app.py`
 
 ### Công nghệ
 
 - Streamlit
 - Plotly
-- Matplotlib
+- Pandas DataFrame UI
 
-### Luồng tương tác người dùng
+Matplotlib không dùng để vẽ trên UI nếu Plotly đáp ứng được. Matplotlib chỉ dùng ở Evaluation Layer để lưu chart PNG trong `reports`.
 
-```mermaid
-flowchart TD
-    A[Người dùng] --> B[Chọn mã cổ phiếu]
-    B --> C[Nhấn nút dự đoán]
-    C --> D[Hệ thống xử lý dữ liệu]
-    D --> E[Huấn luyện 3 mô hình]
-    E --> F[So sánh kết quả]
-    F --> G[Chọn mô hình tốt nhất]
-    G --> H[Sinh tín hiệu giao dịch]
-    H --> I[Trả về kết quả]
-    I --> J[Hiển thị biểu đồ]
-    I --> K[Hiển thị bảng đánh giá]
-    I --> L[Hiển thị tín hiệu BUY/SELL/HOLD]
-```
+### Sidebar
+
+Sidebar hiện có:
+
+- Chọn nhóm ngành.
+- Chọn mã cổ phiếu.
+- Chọn mô hình:
+  - Linear Regression
+  - Random Forest Regressor
+  - Long Short-Term Memory
+  - So sánh tất cả
+- Chọn ngày bắt đầu và ngày kết thúc.
+- Chọn tỷ lệ tập xác thực.
+- Chọn tỷ lệ tập kiểm thử.
+- Chọn số ngày dự đoán.
+- Chọn ngưỡng tín hiệu.
+- Cấu hình riêng cho Long Short-Term Memory:
+  - look-back days,
+  - epochs,
+  - batch size.
+- Cập nhật lại dữ liệu từ Yahoo Finance.
+- Nút Huấn luyện mô hình.
+- Nút Dự đoán.
+
+### Dashboard chính
+
+UI được tổ chức dạng dashboard nhiều tab:
+
+#### Tổng quan
+
+- Metric card:
+  - mã cổ phiếu,
+  - giá hiện tại,
+  - giá dự đoán,
+  - chênh lệch,
+  - % thay đổi,
+  - xu hướng,
+  - tín hiệu,
+  - mô hình,
+  - độ chính xác.
+- Biểu đồ giá Plotly:
+  - giá đóng cửa,
+  - giá dự đoán,
+  - tùy chọn bật/tắt giá mở cửa, cao nhất, thấp nhất.
+- Bảng tóm tắt dự đoán.
+
+#### Chỉ báo kỹ thuật
+
+- Biểu đồ nhiều panel dùng chung trục thời gian:
+  - giá và đường trung bình,
+  - khối lượng,
+  - RSI,
+  - MACD,
+  - tỷ suất sinh lời,
+  - biên độ dao động.
+- Checkbox bật/tắt từng chỉ báo.
+
+#### Bảng đặc trưng
+
+- Hiển thị dữ liệu feature.
+- Tìm kiếm.
+- Sắp xếp trực tiếp bằng DataFrame UI.
+- Tải CSV.
+- Ma trận tương quan feature bằng Plotly heatmap.
+
+#### Kết quả dự đoán
+
+- Bảng kết quả dự đoán.
+- Biểu đồ forecast nhiều ngày.
+- Biểu đồ xu hướng biến động.
+- Biểu đồ Actual vs Predicted trên test set nếu đã train trong phiên hiện tại.
+- Bảng tín hiệu BUY/SELL/HOLD.
+
+#### Phân tích mô hình
+
+- Mô hình tốt nhất theo RMSE.
+- Bảng so sánh model:
+  - Train RMSE, Validation RMSE, Test RMSE,
+  - Train MAE, Validation MAE, Test MAE,
+  - Train R², Validation R², Test R²,
+  - MAPE,
+  - Training Time,
+  - Prediction Time.
+- Biểu đồ so sánh RMSE, MAE, MAPE, R².
+- Feature importance nếu đã train Random Forest Regressor.
+- Chi tiết Train/Validation/Test theo từng model.
+
+#### Lịch sử dự đoán
+
+- Bảng lịch sử dự đoán.
+- Bảng so sánh dự đoán với giá thực tế.
+
+#### Phân tích rủi ro
+
+- Card trạng thái:
+  - cảnh báo cổ phiếu,
+  - đình chỉ giao dịch,
+  - hạn chế giao dịch,
+  - tăng bất thường,
+  - giảm bất thường.
+- Bảng cảnh báo rủi ro chi tiết.
 
 ---
 
-## 11. Cấu trúc thư mục dự kiến
+## 14. Cấu trúc thư mục đã triển khai
 
 ```text
-stock-price-prediction/
+ttnt-stock-price-prediction/
 │
 ├── app.py
+├── README.md
 ├── requirements.txt
+├── cmd_train_test_evaluate.md
+├── kien_truc_ha_tang_du_doan_gia_co_phieu.md
 │
 ├── data/
 │   ├── raw/
+│   │   └── <TICKER>.csv
 │   └── processed/
+│       └── <TICKER>_processed.csv
 │
 ├── models/
-│   ├── FPT/
-│   │   ├── FPT_VN_linear_regression.pkl
-│   │   ├── FPT_VN_random_forest.pkl
-│   │   ├── FPT_VN_lstm_model.h5
-│   │   └── FPT_VN_lstm_metadata.pkl
-│   └── VCB/
-│       └── ...
+│   └── <TICKER_LABEL>/
+│       ├── <TICKER>_linear_regression.pkl
+│       ├── <TICKER>_random_forest.pkl
+│       ├── <TICKER>_lstm_model.h5
+│       └── <TICKER>_lstm_metadata.pkl
 │
-├── src/
-│   ├── data_loader.py
-│   ├── preprocessing.py
-│   ├── feature_engineering.py
-│   ├── train_model.py
-│   ├── evaluate.py
-│   ├── predict.py
-│   └── signal_generator.py
+├── reports/
+│   └── <TICKER_LABEL>/
+│       ├── charts/
+│       │   └── <TICKER>_<MODEL>_prediction.png
+│       ├── metrics/
+│       │   └── <TICKER>_metrics.csv
+│       └── history/
+│           ├── <TICKER>_prediction_history.csv
+│           └── <TICKER>_prediction_comparison.csv
 │
-└── reports/
-    ├── FPT/
-    │   ├── charts/
-    │   └── metrics/
-    └── VCB/
-        ├── charts/
-        └── metrics/
+└── src/
+    ├── __init__.py
+    ├── config.py
+    ├── data_loader.py
+    ├── preprocessing.py
+    ├── feature_engineering.py
+    ├── train_model.py
+    ├── predict.py
+    ├── evaluate.py
+    ├── risk_analysis.py
+    ├── prediction_history.py
+    └── signal_generator.py
 ```
 
----
-
-## 12. Bảng công nghệ sử dụng
-
-| Thành phần | Công nghệ |
-|---|---|
-| Ngôn ngữ | Python |
-| Xử lý dữ liệu | Pandas, NumPy |
-| Machine Learning | Scikit-Learn |
-| Deep Learning | TensorFlow, Keras |
-| Visualization | Matplotlib, Plotly |
-| Giao diện | Streamlit |
-| Nguồn dữ liệu | Yahoo Finance, yfinance |
+`<TICKER_LABEL>` là nhãn thư mục ngắn theo mã cổ phiếu. Ví dụ `FPT.VN` được lưu vào `models/FPT/` và `reports/FPT/`.
 
 ---
 
-## 13. Luồng dự đoán toàn bộ hệ thống
+## 15. Luồng huấn luyện
 
 ```mermaid
 flowchart TD
-    A[Người dùng] --> B[Chọn mã cổ phiếu]
-    B --> C[Chọn khoảng thời gian]
-    C --> D[Nhấn nút huấn luyện hoặc dự đoán]
-    D --> E[Hệ thống xử lý dữ liệu]
-    E --> F[Huấn luyện mô hình]
-    F --> G[Đánh giá và so sánh mô hình]
-    G --> H[Chọn mô hình tốt nhất]
-    H --> I[Dự đoán giá cổ phiếu]
-    I --> J[Sinh tín hiệu BUY/SELL/HOLD]
-    J --> K[Hiển thị biểu đồ]
-    J --> L[Hiển thị bảng đánh giá]
-    J --> M[Hiển thị tín hiệu]
+    A[Dữ liệu đã tạo đặc trưng] --> B[Loại dòng thiếu feature và Target]
+    B --> C[Huấn luyện/Xác thực/Kiểm thử theo thời gian]
+    C --> D[Học bộ chuẩn hóa trên tập huấn luyện]
+    D --> E[Áp dụng chuẩn hóa cho tập xác thực và kiểm thử]
+    E --> F{Loại mô hình}
+    F --> G[Linear Regression]
+    F --> H[Random Forest chọn bằng Validation RMSE]
+    F --> I[Long Short-Term Memory sequence]
+    G --> J[Tính Train/Validation/Test metrics]
+    H --> J
+    I --> J
+    J --> K[Lưu mô hình và bộ chuẩn hóa]
+    K --> L[Lưu biểu đồ và báo cáo chỉ số]
 ```
 
 ---
 
-## 14. Hướng mở rộng hạ tầng
+## 16. Luồng dự đoán và sinh tín hiệu
 
-- Hỗ trợ thêm nhiều mã cổ phiếu.
-- Cập nhật dữ liệu tự động.
-- Tự động retrain mô hình.
-- Lưu lịch sử dự đoán.
-- Triển khai hệ thống lên Cloud.
-- Tích hợp thêm chỉ báo kỹ thuật (Bollinger Bands, Stochastic, vv).
-- Hỗ trợ cảnh báo tự động qua Email/SMS.
-- Backtesting chiến lược giao dịch.
+```mermaid
+flowchart TD
+    A[Người dùng bấm Dự đoán] --> B[Tải mô hình đã huấn luyện]
+    B --> C[Tạo đặc trưng từ dữ liệu mới nhất]
+    C --> D[Dự đoán Close ngày kế tiếp]
+    D --> E{Forecast nhiều ngày?}
+    E -->|Có| F[Tạo OHLCV ước lượng cho bước tiếp theo]
+    F --> C
+    E -->|Hoàn tất| G[Tạo bảng dự đoán]
+    G --> H[Phân tích rủi ro]
+    H --> I[Sinh tín hiệu BUY/SELL/HOLD]
+    I --> J[Lưu lịch sử dự đoán]
+    J --> K[Hiển thị bảng điều khiển]
+```
+
+---
+
+## 17. Công nghệ sử dụng
+
+| Thành phần | Công nghệ |
+|---|---|
+| Ngôn ngữ | Python 3.11+ |
+| Xử lý dữ liệu | Pandas, NumPy |
+| Nguồn dữ liệu | Yahoo Finance, yfinance |
+| Machine Learning | Scikit-Learn |
+| Deep Learning | TensorFlow, Keras |
+| Chuẩn hóa/Lưu model | StandardScaler, MinMaxScaler, Joblib |
+| UI | Streamlit |
+| Biểu đồ UI | Plotly |
+| Biểu đồ báo cáo PNG | Matplotlib |
+| Lưu dữ liệu | CSV |
+
+---
+
+## 18. Các giả định kỹ thuật
+
+- Yahoo Finance là nguồn dữ liệu chính, vì vậy hệ thống phụ thuộc vào độ sẵn có và độ chính xác của dữ liệu Yahoo Finance.
+- Trạng thái cảnh báo/kiểm soát/hạn chế/đình chỉ/hủy niêm yết không có nguồn chính thức trong Yahoo Finance; hệ thống chỉ suy luận từ độ mới dữ liệu và volume.
+- Dự đoán nhiều ngày dùng OHLCV ước lượng cho tương lai, nên sai số có thể tích lũy.
+- RMSE được dùng làm chỉ số chính để chọn mô hình tốt nhất vì cùng đơn vị với giá cổ phiếu.
+- BUY/SELL/HOLD chỉ là tín hiệu tham khảo cho đồ án, không phải khuyến nghị đầu tư.
+
+---
+
+## 19. Hướng mở rộng
+
+- Bổ sung dữ liệu từ nguồn chính thức như HOSE/HNX/UPCoM hoặc nhà cung cấp dữ liệu tài chính đáng tin cậy.
+- Bổ sung trạng thái cổ phiếu chính thức: cảnh báo, kiểm soát, hạn chế, đình chỉ, hủy niêm yết.
+- Bổ sung thêm chỉ báo kỹ thuật:
+  - Bollinger Bands,
+  - Stochastic Oscillator,
+  - ATR,
+  - OBV,
+  - ADX.
+- Thêm backtesting chiến lược BUY/SELL/HOLD.
+- Thêm cảnh báo tự động qua Email, Telegram hoặc SMS.
+- Tự động retrain model theo lịch.
+- Lưu experiment tracking cho từng lần train.
+- Thêm API backend riêng nếu cần tách Streamlit UI khỏi xử lý model.
+- Đóng gói Docker để triển khai dễ hơn.

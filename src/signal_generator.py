@@ -36,6 +36,8 @@ class TradingSignal:
     confidence: float
     recommendation: str
     reason: str
+    risk_level: str = "INFO"
+    risk_notes: str = ""
 
 
 def calculate_change_percent(current_price: float, predicted_price: float) -> float:
@@ -66,8 +68,10 @@ def generate_trading_signal(
     predicted_price: float,
     trend: str | None = None,
     threshold_percent: float = DEFAULT_SIGNAL_THRESHOLD_PERCENT,
+    risk_level: str = "INFO",
+    risk_notes: list[str] | None = None,
 ) -> TradingSignal:
-    """Sinh tin hieu BUY/SELL/HOLD theo nguong bien dong va xu huong."""
+    """Sinh tin hieu BUY/SELL/HOLD theo nguong bien dong, xu huong va rui ro."""
 
     if threshold_percent < 0:
         raise ValueError("threshold_percent khong duoc am.")
@@ -89,6 +93,14 @@ def generate_trading_signal(
         recommendation = "Nên tiếp tục quan sát"
         reason = "Biến động dự đoán chưa đủ mạnh hoặc xu hướng chưa xác nhận."
 
+    risk_note_text = " | ".join(risk_notes or [])
+    if risk_level == "HIGH" and signal == SIGNAL_BUY:
+        signal = SIGNAL_HOLD
+        recommendation = "Nên quan sát thêm do rủi ro cao"
+        reason = f"{reason} Rủi ro cao nên không ưu tiên tín hiệu BUY."
+    elif risk_level in {"MEDIUM", "HIGH"} and risk_note_text:
+        reason = f"{reason} Cần lưu ý cảnh báo rủi ro: {risk_note_text}"
+
     return TradingSignal(
         signal=signal,
         trend=trend_value,
@@ -99,6 +111,8 @@ def generate_trading_signal(
         confidence=confidence,
         recommendation=recommendation,
         reason=reason,
+        risk_level=risk_level,
+        risk_notes=risk_note_text,
     )
 
 
@@ -106,6 +120,8 @@ def generate_signals_from_forecast(
     forecast: pd.DataFrame,
     current_price: float,
     threshold_percent: float = DEFAULT_SIGNAL_THRESHOLD_PERCENT,
+    risk_level: str = "INFO",
+    risk_notes: list[str] | None = None,
 ) -> pd.DataFrame:
     """Sinh bang tin hieu tu DataFrame du doan nhieu ngay."""
 
@@ -121,6 +137,8 @@ def generate_signals_from_forecast(
             predicted_price=float(record["Predicted"]),
             trend=str(record.get("Trend") or predict_trend(current_price, float(record["Predicted"]))),
             threshold_percent=threshold_percent,
+            risk_level=risk_level,
+            risk_notes=risk_notes,
         )
         signal_row = asdict(signal)
         signal_row.update(
@@ -154,4 +172,3 @@ def signal_strength_label(confidence: float) -> str:
     if confidence_value >= 0.4:
         return "Trung bình"
     return "Yếu"
-

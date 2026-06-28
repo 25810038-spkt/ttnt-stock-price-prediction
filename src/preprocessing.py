@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 from sklearn.preprocessing import MinMaxScaler, StandardScaler
 
-from src.config import DATE_COLUMN, PRICE_COLUMNS
+from src.config import ADJUSTED_CLOSE_COLUMN, DATE_COLUMN, PRICE_COLUMNS
 
 
 logger = logging.getLogger(__name__)
@@ -33,17 +33,28 @@ def clean_stock_data(data: pd.DataFrame) -> pd.DataFrame:
     if missing_columns:
         raise ValueError(f"Du lieu thieu cot bat buoc: {missing_columns}")
 
-    cleaned = cleaned[required_columns].copy()
+    selected_columns = [*required_columns]
+    if ADJUSTED_CLOSE_COLUMN in cleaned.columns:
+        selected_columns.append(ADJUSTED_CLOSE_COLUMN)
+
+    cleaned = cleaned[selected_columns].copy()
     cleaned[DATE_COLUMN] = pd.to_datetime(cleaned[DATE_COLUMN], errors="coerce").dt.tz_localize(None)
     cleaned = cleaned.dropna(subset=[DATE_COLUMN])
 
     for column in PRICE_COLUMNS:
         cleaned[column] = pd.to_numeric(cleaned[column], errors="coerce")
+    if ADJUSTED_CLOSE_COLUMN in cleaned.columns:
+        cleaned[ADJUSTED_CLOSE_COLUMN] = pd.to_numeric(
+            cleaned[ADJUSTED_CLOSE_COLUMN],
+            errors="coerce",
+        )
 
     cleaned = cleaned.sort_values(DATE_COLUMN).drop_duplicates(subset=[DATE_COLUMN])
 
     # Chi forward-fill de khong lay thong tin tu tuong lai lap cho qua khu.
     cleaned[list(PRICE_COLUMNS)] = cleaned[list(PRICE_COLUMNS)].ffill()
+    if ADJUSTED_CLOSE_COLUMN in cleaned.columns:
+        cleaned[ADJUSTED_CLOSE_COLUMN] = cleaned[ADJUSTED_CLOSE_COLUMN].ffill()
     cleaned = cleaned.dropna(subset=list(PRICE_COLUMNS))
     cleaned = cleaned[cleaned["Volume"] >= 0]
 
@@ -67,6 +78,21 @@ def normalize_features(
     return x_train, x_test, feature_scaler
 
 
+def normalize_train_validation_test_features(
+    train_features: pd.DataFrame,
+    validation_features: pd.DataFrame,
+    test_features: pd.DataFrame,
+    scaler: StandardScaler | MinMaxScaler | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, StandardScaler | MinMaxScaler]:
+    """Fit scaler tren train va transform validation/test de tranh ro ri du lieu."""
+
+    feature_scaler = scaler or StandardScaler()
+    x_train = feature_scaler.fit_transform(train_features)
+    x_validation = feature_scaler.transform(validation_features)
+    x_test = feature_scaler.transform(test_features)
+    return x_train, x_validation, x_test, feature_scaler
+
+
 def time_series_train_test_split(
     data: pd.DataFrame,
     test_size: float = 0.2,
@@ -83,6 +109,35 @@ def time_series_train_test_split(
     train_data = data.iloc[:split_index].copy()
     test_data = data.iloc[split_index:].copy()
     return train_data, test_data
+
+
+def time_series_train_validation_test_split(
+    data: pd.DataFrame,
+    validation_size: float = 0.1,
+    test_size: float = 0.2,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Chia train/validation/test theo thoi gian, khong shuffle."""
+
+    if not 0 < validation_size < 1:
+        raise ValueError("validation_size phai nam trong khoang (0, 1).")
+    if not 0 < test_size < 1:
+        raise ValueError("test_size phai nam trong khoang (0, 1).")
+    if validation_size + test_size >= 0.8:
+        raise ValueError("Tong validation_size va test_size qua lon, can giu du lieu train.")
+    if len(data) < 30:
+        raise ValueError("Can toi thieu 30 dong du lieu de chia train/validation/test.")
+
+    train_end = int(len(data) * (1 - validation_size - test_size))
+    validation_end = int(len(data) * (1 - test_size))
+    train_end = min(max(train_end, 1), len(data) - 2)
+    validation_end = min(max(validation_end, train_end + 1), len(data) - 1)
+
+    train_data = data.iloc[:train_end].copy()
+    validation_data = data.iloc[train_end:validation_end].copy()
+    test_data = data.iloc[validation_end:].copy()
+    if train_data.empty or validation_data.empty or test_data.empty:
+        raise ValueError("Khong du du lieu cho train/validation/test.")
+    return train_data, validation_data, test_data
 
 
 def create_lstm_sequences(
