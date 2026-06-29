@@ -12,6 +12,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = PROJECT_ROOT / "data"
 RAW_DATA_DIR = DATA_DIR / "raw"
 PROCESSED_DATA_DIR = DATA_DIR / "processed"
+REFERENCE_DATA_DIR = DATA_DIR / "reference"
 MODEL_DIR = PROJECT_ROOT / "models"
 REPORTS_DIR = PROJECT_ROOT / "reports"
 
@@ -70,6 +71,9 @@ DATE_COLUMN = "Date"
 TARGET_COLUMN = "Target"
 TARGET_DATE_COLUMN = "TargetDate"
 ADJUSTED_CLOSE_COLUMN = "Adj Close"
+PRICE_BASIS_COLUMN = "PriceBasis"
+PRICE_BASIS_RAW = "raw_close"
+PRICE_BASIS_ADJUSTED = "adjusted_close"
 
 MODEL_LINEAR_REGRESSION = "linear_regression"
 MODEL_RANDOM_FOREST = "random_forest"
@@ -95,6 +99,8 @@ FEATURE_COLUMNS: tuple[str, ...] = (
     "MA_5",
     "MA_10",
     "MA_20",
+    "MA_30",
+    "MA_50",
     "EMA_12",
     "EMA_26",
     "RSI_14",
@@ -141,6 +147,7 @@ def ensure_directories() -> None:
     for directory in (
         RAW_DATA_DIR,
         PROCESSED_DATA_DIR,
+        REFERENCE_DATA_DIR,
         MODEL_DIR,
         REPORTS_DIR,
     ):
@@ -217,6 +224,12 @@ def prediction_comparison_path(ticker: str) -> Path:
     """Tra ve duong dan file CSV so sanh du doan voi gia thuc te."""
 
     return ticker_history_dir(ticker) / f"{sanitize_ticker(ticker)}_prediction_comparison.csv"
+
+
+def stock_status_reference_path() -> Path:
+    """Tra ve file tham chieu trang thai giao dich neu nguoi dung cung cap."""
+
+    return REFERENCE_DATA_DIR / "stock_status.csv"
 
 
 def validate_ticker(ticker: str) -> str:

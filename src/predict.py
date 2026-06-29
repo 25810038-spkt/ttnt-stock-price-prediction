@@ -91,6 +91,15 @@ def _target_date_from_latest(latest: pd.DataFrame) -> pd.Timestamp:
     return pd.Timestamp(latest[DATE_COLUMN].iloc[0]) + BDay(1)
 
 
+def _artifact_feature_columns(artifact: dict[str, object]) -> list[str]:
+    """Lay danh sach feature ma model da dung khi train, fallback ve config hien tai."""
+
+    columns = artifact.get("feature_columns")
+    if columns:
+        return [str(column) for column in columns]
+    return list(FEATURE_COLUMNS)
+
+
 def _predict_latest_from_artifact(
     model_type: str,
     artifact: dict[str, object],
@@ -98,13 +107,14 @@ def _predict_latest_from_artifact(
 ) -> tuple[float, pd.Timestamp]:
     """Du doan gia target tu artifact da load va dong feature moi nhat."""
 
-    data = featured_data.dropna(subset=list(FEATURE_COLUMNS)).reset_index(drop=True)
+    feature_columns = _artifact_feature_columns(artifact)
+    data = featured_data.dropna(subset=feature_columns).reset_index(drop=True)
     if data.empty:
         raise ValueError("Khong co dong feature hop le de du doan.")
 
     if model_type in (MODEL_LINEAR_REGRESSION, MODEL_RANDOM_FOREST):
         latest = data.iloc[[-1]]
-        x_scaled = artifact["feature_scaler"].transform(latest[list(FEATURE_COLUMNS)])
+        x_scaled = artifact["feature_scaler"].transform(latest[feature_columns])
         prediction = float(artifact["model"].predict(x_scaled)[0])
         target_date = _target_date_from_latest(latest)
         return prediction, target_date
@@ -114,11 +124,11 @@ def _predict_latest_from_artifact(
         if len(data) < look_back_days:
             raise ValueError("Du lieu khong du dai de du doan bang LSTM.")
         latest_window = data.iloc[-look_back_days:].copy()
-        x_scaled = artifact["feature_scaler"].transform(latest_window[list(FEATURE_COLUMNS)])
+        x_scaled = artifact["feature_scaler"].transform(latest_window[feature_columns])
         sequence = np.asarray(x_scaled, dtype=np.float32).reshape(
             1,
             look_back_days,
-            len(FEATURE_COLUMNS),
+            len(feature_columns),
         )
         prediction_scaled = artifact["model"].predict(sequence, verbose=0)
         prediction = float(artifact["target_scaler"].inverse_transform(prediction_scaled)[0, 0])
@@ -156,18 +166,19 @@ def predict_dataframe(
     """Du doan tren toan bo DataFrame co target de so sanh Actual/Predicted."""
 
     artifact = load_trained_model(ticker, model_type)
-    data = featured_data.dropna(subset=[*FEATURE_COLUMNS, TARGET_COLUMN]).reset_index(drop=True)
+    feature_columns = _artifact_feature_columns(artifact)
+    data = featured_data.dropna(subset=[*feature_columns, TARGET_COLUMN]).reset_index(drop=True)
     if data.empty:
         raise ValueError("Khong co du lieu hop le de du doan hang loat.")
 
     if model_type in (MODEL_LINEAR_REGRESSION, MODEL_RANDOM_FOREST):
-        x_scaled = artifact["feature_scaler"].transform(data[list(FEATURE_COLUMNS)])
+        x_scaled = artifact["feature_scaler"].transform(data[feature_columns])
         y_pred = artifact["model"].predict(x_scaled)
         return create_prediction_frame(data[TARGET_DATE_COLUMN], data[TARGET_COLUMN], y_pred)
 
     if model_type == MODEL_LSTM:
         look_back_days = int(artifact["look_back_days"])
-        scaled_features = artifact["feature_scaler"].transform(data[list(FEATURE_COLUMNS)])
+        scaled_features = artifact["feature_scaler"].transform(data[feature_columns])
         scaled_target = artifact["target_scaler"].transform(data[[TARGET_COLUMN]])
         x_all, y_all, sequence_dates, _ = create_lstm_sequences(
             scaled_features,

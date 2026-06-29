@@ -16,6 +16,7 @@ from src.config import (
     DEFAULT_CEILING_FLOOR_THRESHOLD_PERCENT,
     DEFAULT_VOLUME_DROP_RATIO,
     DEFAULT_VOLUME_SPIKE_RATIO,
+    stock_status_reference_path,
     validate_ticker,
 )
 
@@ -26,6 +27,20 @@ SEVERITY_INFO = "INFO"
 SEVERITY_LOW = "LOW"
 SEVERITY_MEDIUM = "MEDIUM"
 SEVERITY_HIGH = "HIGH"
+STATUS_COLUMNS = ("ticker", "status", "reason", "severity", "source", "updated_at")
+RISK_STATUS_KEYWORDS = (
+    "canh bao",
+    "cảnh báo",
+    "kiem soat",
+    "kiểm soát",
+    "han che",
+    "hạn chế",
+    "dinh chi",
+    "đình chỉ",
+    "huy niem yet",
+    "hủy niêm yết",
+    "huy niem yết",
+)
 
 
 @dataclass(frozen=True)
@@ -71,6 +86,84 @@ def summarize_risk_alerts(alerts: pd.DataFrame) -> RiskSummary:
     important_alerts = alerts.sort_values("Severity", ascending=False).head(5)
     notes = important_alerts["Message"].astype(str).tolist() if "Message" in alerts.columns else []
     return RiskSummary(level=_risk_level_from_score(max_score), score=max_score, notes=notes)
+
+
+def load_reference_stock_status() -> pd.DataFrame:
+    """Doc file trang thai co phieu chinh thuc/nhap tay neu duoc cau hinh."""
+
+    path = stock_status_reference_path()
+    if not path.exists():
+        return pd.DataFrame(columns=STATUS_COLUMNS)
+
+    try:
+        data = pd.read_csv(path)
+    except Exception as exc:
+        logger.exception("Khong the doc file trang thai co phieu %s", path)
+        raise RuntimeError(f"Khong the doc file trang thai co phieu: {path}") from exc
+
+    for column in STATUS_COLUMNS:
+        if column not in data.columns:
+            data[column] = ""
+    data["ticker"] = data["ticker"].astype(str).str.upper().str.strip()
+    data["severity"] = data["severity"].astype(str).str.upper().str.strip()
+    return data[list(STATUS_COLUMNS)]
+
+
+def detect_reference_stock_status(ticker: str) -> pd.DataFrame:
+    """Kiem tra trang thai canh bao/kiem soat tu file tham chieu neu co."""
+
+    valid_ticker = validate_ticker(ticker)
+    reference = load_reference_stock_status()
+    if reference.empty:
+        return pd.DataFrame(
+            [
+                {
+                    "Date": pd.NaT,
+                    "Category": "Trang thai chinh thuc",
+                    "Severity": SEVERITY_INFO,
+                    "Message": (
+                        "Chua cau hinh file data/reference/stock_status.csv nen he thong "
+                        "chua co trang thai canh bao/kiem soat chinh thuc."
+                    ),
+                    "Value": np.nan,
+                }
+            ]
+        )
+
+    matched = reference[reference["ticker"] == valid_ticker].copy()
+    if matched.empty:
+        return pd.DataFrame(
+            [
+                {
+                    "Date": pd.NaT,
+                    "Category": "Trang thai chinh thuc",
+                    "Severity": SEVERITY_INFO,
+                    "Message": f"{valid_ticker}: Khong co canh bao chinh thuc trong file tham chieu.",
+                    "Value": np.nan,
+                }
+            ]
+        )
+
+    rows: list[dict[str, object]] = []
+    for record in matched.to_dict("records"):
+        status = str(record.get("status", "")).strip()
+        reason = str(record.get("reason", "")).strip()
+        severity = str(record.get("severity", "")).strip().upper() or SEVERITY_MEDIUM
+        if severity not in {SEVERITY_INFO, SEVERITY_LOW, SEVERITY_MEDIUM, SEVERITY_HIGH}:
+            severity = SEVERITY_MEDIUM
+        status_text = status.lower()
+        if not any(keyword in status_text for keyword in RISK_STATUS_KEYWORDS):
+            severity = SEVERITY_INFO if severity == SEVERITY_MEDIUM else severity
+        rows.append(
+            {
+                "Date": pd.to_datetime(record.get("updated_at"), errors="coerce"),
+                "Category": "Trang thai chinh thuc",
+                "Severity": severity,
+                "Message": f"{valid_ticker}: {status}. {reason}".strip(),
+                "Value": record.get("source", ""),
+            }
+        )
+    return pd.DataFrame(rows)
 
 
 def analyze_adjusted_price_effect(data: pd.DataFrame) -> pd.DataFrame:
@@ -296,13 +389,16 @@ def analyze_stock_risks(ticker: str, data: pd.DataFrame) -> tuple[pd.DataFrame, 
     """Tong hop tat ca canh bao rui ro cua mot ma co phieu."""
 
     frames = [
+        detect_reference_stock_status(ticker),
         analyze_adjusted_price_effect(data),
         detect_stock_status(ticker, data),
         detect_market_anomalies(data),
     ]
     alerts = pd.concat([frame for frame in frames if not frame.empty], ignore_index=True)
     if not alerts.empty:
-        alerts = alerts.sort_values(["Severity", "Date"], ascending=[False, False], na_position="last")
+        alerts["_SeverityScore"] = alerts["Severity"].map(_severity_score).fillna(0).astype(int)
+        alerts = alerts.sort_values(["_SeverityScore", "Date"], ascending=[False, False], na_position="last")
+        alerts = alerts.drop(columns=["_SeverityScore"])
     summary = summarize_risk_alerts(alerts)
     logger.info("Tong hop %s canh bao rui ro cho %s", len(alerts), ticker)
     return alerts, summary
