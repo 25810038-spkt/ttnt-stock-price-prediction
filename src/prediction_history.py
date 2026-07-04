@@ -14,6 +14,7 @@ from src.config import (
     prediction_history_path,
     validate_ticker,
 )
+from src.evaluate import calculate_metrics
 
 
 logger = logging.getLogger(__name__)
@@ -128,3 +129,29 @@ def compare_predictions_with_actual(ticker: str, price_data: pd.DataFrame) -> pd
     comparison.to_csv(path, index=False)
     logger.info("Da luu bang so sanh du doan vao %s", path)
     return comparison.sort_values(["prediction_date", "target_date"]).reset_index(drop=True)
+
+
+def summarize_prediction_history_metrics(comparison: pd.DataFrame) -> pd.DataFrame:
+    """Tinh metric tong hop tu lich su du doan da co gia thuc te."""
+
+    if comparison.empty:
+        return pd.DataFrame(columns=["model_type", "model_name", "Sample Count", "MAE", "MSE", "RMSE", "R2 Score", "MAPE"])
+
+    valid = comparison.dropna(subset=["actual_price", "predicted_price"]).copy()
+    if valid.empty:
+        return pd.DataFrame(columns=["model_type", "model_name", "Sample Count", "MAE", "MSE", "RMSE", "R2 Score", "MAPE"])
+
+    rows: list[dict[str, object]] = []
+    for model_type, group in valid.groupby("model_type", dropna=False):
+        metrics = calculate_metrics(group["actual_price"], group["predicted_price"])
+        model_name = group["model_name"].dropna().iloc[-1] if "model_name" in group and not group["model_name"].dropna().empty else str(model_type)
+        rows.append(
+            {
+                "model_type": model_type,
+                "model_name": model_name,
+                "Sample Count": int(len(group)),
+                **metrics,
+            }
+        )
+
+    return pd.DataFrame(rows).sort_values("RMSE").reset_index(drop=True)

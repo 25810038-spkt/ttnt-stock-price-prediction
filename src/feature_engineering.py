@@ -8,7 +8,16 @@ import numpy as np
 import pandas as pd
 from pandas.tseries.offsets import BDay
 
-from src.config import DATE_COLUMN, FEATURE_COLUMNS, TARGET_COLUMN, TARGET_DATE_COLUMN
+from src.config import (
+    ADJUSTED_CLOSE_COLUMN,
+    DATE_COLUMN,
+    FEATURE_COLUMNS,
+    PRICE_BASIS_ADJUSTED,
+    PRICE_BASIS_COLUMN,
+    PRICE_BASIS_RAW,
+    TARGET_COLUMN,
+    TARGET_DATE_COLUMN,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -50,7 +59,25 @@ def safe_divide(numerator: pd.Series, denominator: pd.Series) -> pd.Series:
     return numerator / safe_denominator
 
 
-def add_technical_features(data: pd.DataFrame) -> pd.DataFrame:
+def apply_adjusted_prices(data: pd.DataFrame) -> pd.DataFrame:
+    """Dieu chinh OHLC theo Adj Close de giam nhieu tu chia co tuc/chia tach."""
+
+    if ADJUSTED_CLOSE_COLUMN not in data.columns:
+        raise ValueError("Du lieu khong co cot Adj Close de tao gia da dieu chinh.")
+
+    adjusted = data.copy()
+    close = pd.to_numeric(adjusted["Close"], errors="coerce")
+    adj_close = pd.to_numeric(adjusted[ADJUSTED_CLOSE_COLUMN], errors="coerce")
+    factor = safe_divide(adj_close, close)
+    factor = factor.replace([np.inf, -np.inf], np.nan).ffill().fillna(1.0)
+
+    for column in ("Open", "High", "Low", "Close"):
+        adjusted[column] = pd.to_numeric(adjusted[column], errors="coerce") * factor
+    adjusted[PRICE_BASIS_COLUMN] = PRICE_BASIS_ADJUSTED
+    return adjusted
+
+
+def add_technical_features(data: pd.DataFrame, use_adjusted_prices: bool = False) -> pd.DataFrame:
     """Them cac feature ky thuat va target ngay giao dich ke tiep."""
 
     if data.empty:
@@ -60,12 +87,17 @@ def add_technical_features(data: pd.DataFrame) -> pd.DataFrame:
     if missing_columns:
         raise ValueError(f"Du lieu thieu cot de tao feature: {missing_columns}")
 
-    featured = data.copy().sort_values(DATE_COLUMN).reset_index(drop=True)
+    source = apply_adjusted_prices(data) if use_adjusted_prices else data.copy()
+    featured = source.sort_values(DATE_COLUMN).reset_index(drop=True)
+    if PRICE_BASIS_COLUMN not in featured.columns:
+        featured[PRICE_BASIS_COLUMN] = PRICE_BASIS_RAW
 
     # Moving Average theo cac cua so ngan/trung han de bat xu huong gia.
     featured["MA_5"] = featured["Close"].rolling(window=5, min_periods=5).mean()
     featured["MA_10"] = featured["Close"].rolling(window=10, min_periods=10).mean()
     featured["MA_20"] = featured["Close"].rolling(window=20, min_periods=20).mean()
+    featured["MA_30"] = featured["Close"].rolling(window=30, min_periods=30).mean()
+    featured["MA_50"] = featured["Close"].rolling(window=50, min_periods=50).mean()
     featured["EMA_12"] = featured["Close"].ewm(span=12, adjust=False).mean()
     featured["EMA_26"] = featured["Close"].ewm(span=26, adjust=False).mean()
     featured["RSI_14"] = calculate_rsi(featured["Close"], window=14)
@@ -94,10 +126,14 @@ def add_technical_features(data: pd.DataFrame) -> pd.DataFrame:
     return featured
 
 
-def prepare_model_data(data: pd.DataFrame, drop_missing_target: bool = True) -> pd.DataFrame:
+def prepare_model_data(
+    data: pd.DataFrame,
+    drop_missing_target: bool = True,
+    use_adjusted_prices: bool = False,
+) -> pd.DataFrame:
     """Tao tap du lieu san sang train/predict tu du lieu da lam sach."""
 
-    featured = add_technical_features(data)
+    featured = add_technical_features(data, use_adjusted_prices=use_adjusted_prices)
     required_columns = list(FEATURE_COLUMNS)
     if drop_missing_target:
         required_columns.append(TARGET_COLUMN)

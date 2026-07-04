@@ -148,6 +148,8 @@ Bộ feature đầu vào cuối cùng gồm:
 | `MA_5` | Trung bình động 5 phiên, bắt xu hướng rất ngắn hạn. |
 | `MA_10` | Trung bình động 10 phiên, bắt xu hướng ngắn hạn. |
 | `MA_20` | Trung bình động 20 phiên, bắt xu hướng trung hạn. |
+| `MA_30` | Trung bình động 30 phiên, bổ sung góc nhìn trung hạn dài hơn. |
+| `MA_50` | Trung bình động 50 phiên, giúp mô hình quan sát xu hướng nền. |
 | `EMA_12` | Trung bình động hàm mũ 12 phiên, nhạy hơn với giá mới. |
 | `EMA_26` | Trung bình động hàm mũ 26 phiên, thể hiện xu hướng chậm hơn. |
 | `RSI_14` | Đo động lượng tăng/giảm trong 14 phiên. |
@@ -160,7 +162,7 @@ Bộ feature đầu vào cuối cùng gồm:
 | `Open_Close_Return` | Tỷ lệ thay đổi trong phiên: `(Close - Open) / Open`. |
 | `Volume_Change` | Tỷ lệ thay đổi volume so với phiên trước. |
 
-Các feature này giúp mô hình học xu hướng, động lượng, biến động giá và thanh khoản. `Date`, `Target` và `TargetDate` không được đưa vào input model. `Target` vẫn là `Close(t+1)`, còn `TargetDate` chỉ dùng để hiển thị.
+Các feature này giúp mô hình học xu hướng, động lượng, biến động giá và thanh khoản. `Date`, `Target` và `TargetDate` không được đưa vào input model. `Target` vẫn là `Close(t+1)`, còn `TargetDate` chỉ dùng để hiển thị. Trong UI có thể bật chế độ dùng giá đã điều chỉnh; khi đó OHLC được điều chỉnh theo tỷ lệ `Adj Close / Close` trước khi tạo feature và target.
 
 ## Mô hình
 
@@ -219,6 +221,7 @@ Không shuffle dữ liệu. Scaler chỉ học trên Train Set, sau đó transfo
 `src/risk_analysis.py` kiểm tra:
 
 - Chênh lệch giữa `Close` và `Adj Close` nếu Yahoo Finance cung cấp, nhằm cảnh báo ảnh hưởng của cổ tức, chia tách hoặc thưởng cổ phiếu.
+- Trạng thái giao dịch chính thức/nhập tay từ `data/reference/stock_status.csv` nếu có nguồn dữ liệu được cấu hình.
 - Trạng thái giao dịch suy luận từ dữ liệu có sẵn. Yahoo Finance không cung cấp trạng thái chính thức như cảnh báo, kiểm soát, hạn chế giao dịch, đình chỉ hoặc hủy niêm yết.
 - Tăng trần liên tiếp, giảm sàn liên tiếp, biến động giá bất thường.
 - Volume tăng/giảm đột biến so với trung bình 20 phiên.
@@ -233,7 +236,7 @@ Mỗi lần train hoặc predict thành công, hệ thống lưu lịch sử t�
 reports/<MÃ>/history/
 ```
 
-Các trường chính gồm ticker, ngày dự đoán, giá hiện tại, giá dự đoán, target date, xu hướng, % biến động, tín hiệu và mô hình sử dụng. Khi có dữ liệu mới, hệ thống đối chiếu target date với giá `Close` thực tế để tính sai số.
+Các trường chính gồm ticker, ngày dự đoán, giá hiện tại, giá dự đoán, target date, xu hướng, % biến động, tín hiệu và mô hình sử dụng. Khi có dữ liệu mới, hệ thống đối chiếu target date với giá `Close` thực tế để tính sai số và tổng hợp lại MAE, MSE, RMSE, R2 Score, MAPE theo từng mô hình.
 
 ## Cập nhật dữ liệu
 
@@ -242,7 +245,7 @@ Trong giao diện Streamlit, bật tùy chọn `Cập nhật lại dữ liệu t
 ## Giả định triển khai
 
 - Target dự đoán là `Close` của ngày giao dịch kế tiếp để tránh mô hình học trực tiếp `Close` cùng ngày.
-- MA dùng cửa sổ `5`, `10`, `20`.
+- MA dùng cửa sổ `5`, `10`, `20`, `30`, `50`.
 - RSI dùng 14 ngày, MACD dùng cấu hình 12/26/9.
 - Train/Validation/Test mặc định là 70/10/20 theo thứ tự thời gian.
 - LSTM look-back mặc định là 60 ngày và có thể chỉnh trong UI.
@@ -250,7 +253,7 @@ Trong giao diện Streamlit, bật tùy chọn `Cập nhật lại dữ liệu t
 - Forecast 5 ngày dùng cách dự đoán lặp. Vì tương lai chưa có Open/High/Low/Volume thật, hệ thống tạo OHLCV ước lượng từ giá dự đoán và volume trung bình gần nhất để tính tiếp các feature như MA, EMA, RSI, MACD, volatility, spread và volume change.
 - Model được lưu theo từng mã cổ phiếu, ví dụ `models/FPT/FPT_VN_linear_regression.pkl`, để tránh ghi đè khi train nhiều ticker.
 - Report được lưu theo từng mã cổ phiếu, ví dụ `reports/FPT/charts/` và `reports/FPT/metrics/`, để dễ tra cứu khi train nhiều model.
-- Yahoo Finance không cung cấp trạng thái chính thức như cảnh báo/kiểm soát/hạn chế/đình chỉ/hủy niêm yết, nên phần trạng thái trong hệ thống là cảnh báo suy luận từ dữ liệu giá và volume.
+- Yahoo Finance không cung cấp trạng thái chính thức như cảnh báo/kiểm soát/hạn chế/đình chỉ/hủy niêm yết. Nếu có nguồn chính thức, có thể nhập vào `data/reference/stock_status.csv`; nếu không, hệ thống chỉ cảnh báo suy luận từ dữ liệu giá và volume.
 - Tín hiệu BUY/SELL/HOLD chỉ là tín hiệu hỗ trợ quyết định trong đồ án, không phải khuyến nghị đầu tư thực tế.
 
 ## Gợi ý cải thiện

@@ -67,6 +67,7 @@ clean_stock_data = preprocessing.clean_stock_data
 append_prediction_history = prediction_history.append_prediction_history
 compare_predictions_with_actual = prediction_history.compare_predictions_with_actual
 load_prediction_history = prediction_history.load_prediction_history
+summarize_prediction_history_metrics = prediction_history.summarize_prediction_history_metrics
 analyze_stock_risks = risk_analysis.analyze_stock_risks
 generate_signals_from_forecast = signal_generator.generate_signals_from_forecast
 signal_strength_label = signal_generator.signal_strength_label
@@ -93,6 +94,8 @@ DISPLAY_COLUMN_LABELS = {
     "High": "Giá cao nhất",
     "Low": "Giá thấp nhất",
     "Close": "Giá đóng cửa",
+    "Adj Close": "Giá đóng cửa điều chỉnh",
+    "PriceBasis": "Cơ sở giá",
     "Volume": "Khối lượng",
     "Target": "Giá mục tiêu",
     "TargetDate": "Ngày mục tiêu",
@@ -129,6 +132,7 @@ DISPLAY_COLUMN_LABELS = {
     "error": "Sai số",
     "absolute_error": "Sai số tuyệt đối",
     "error_percent": "% sai số",
+    "Sample Count": "Số mẫu",
     "MAE": "MAE (VND)",
     "MSE": "MSE (VND²)",
     "RMSE": "RMSE (VND)",
@@ -137,6 +141,8 @@ DISPLAY_COLUMN_LABELS = {
     "MA_5": "MA 5",
     "MA_10": "MA 10",
     "MA_20": "MA 20",
+    "MA_30": "MA 30",
+    "MA_50": "MA 50",
     "EMA_12": "EMA 12",
     "EMA_26": "EMA 26",
     "RSI_14": "RSI 14",
@@ -164,6 +170,7 @@ VND_VALUE_COLUMNS = {
     "High",
     "Low",
     "Close",
+    "Adj Close",
     "Target",
     "Actual",
     "Predicted",
@@ -179,7 +186,7 @@ VND_VALUE_COLUMNS = {
 METRIC_INTEGER_COLUMNS = {"MAE", "MSE", "RMSE"}
 METRIC_DECIMAL_COLUMNS = {"R2 Score", "MAPE"}
 PRICE_OVERLAY_COLUMNS = ("Open", "High", "Low")
-PRICE_INDICATOR_COLUMNS = ("MA_5", "MA_10", "MA_20", "EMA_12", "EMA_26")
+PRICE_INDICATOR_COLUMNS = ("MA_5", "MA_10", "MA_20", "MA_30", "MA_50", "EMA_12", "EMA_26")
 VOLUME_INDICATOR_COLUMNS = ("Volume_Change",)
 MOMENTUM_INDICATOR_COLUMNS = ("RSI_14",)
 MACD_INDICATOR_COLUMNS = ("MACD", "MACD_Signal", "MACD_Hist")
@@ -220,6 +227,7 @@ def load_pipeline_data(
     start_date: date,
     end_date: date,
     force_refresh: bool = False,
+    use_adjusted_prices: bool = False,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Tai data, lam sach va tao feature cho train/predict."""
 
@@ -230,13 +238,21 @@ def load_pipeline_data(
         force_refresh=force_refresh,
     )
     cleaned_data = clean_stock_data(raw_data)
-    training_data = prepare_model_data(cleaned_data, drop_missing_target=True)
-    prediction_data = prepare_model_data(cleaned_data, drop_missing_target=False)
+    training_data = prepare_model_data(
+        cleaned_data,
+        drop_missing_target=True,
+        use_adjusted_prices=use_adjusted_prices,
+    )
+    prediction_data = prepare_model_data(
+        cleaned_data,
+        drop_missing_target=False,
+        use_adjusted_prices=use_adjusted_prices,
+    )
     save_processed_data(ticker, training_data)
     return cleaned_data, training_data, prediction_data
 
 
-def clear_context_state(context_signature: tuple[str, str, str]) -> None:
+def clear_context_state(context_signature: tuple[str, ...]) -> None:
     """Xoa ket qua cu khi nguoi dung doi ticker hoac khoang ngay."""
 
     if st.session_state.get("context_signature") != context_signature:
@@ -1221,6 +1237,11 @@ def main() -> None:
             value=DEFAULT_SIGNAL_THRESHOLD_PERCENT,
             step=0.5,
         )
+        use_adjusted_prices = st.checkbox(
+            "Huấn luyện bằng giá đã điều chỉnh",
+            value=False,
+            help="Dùng Adj Close để điều chỉnh OHLC, giảm nhiễu từ cổ tức/chia tách cổ phiếu.",
+        )
 
         uses_lstm = selected_model_label in (MODEL_DISPLAY_NAMES[MODEL_LSTM], COMPARE_ALL_LABEL)
         if uses_lstm:
@@ -1252,7 +1273,7 @@ def main() -> None:
         st.error("Ngày bắt đầu phải nhỏ hơn ngày kết thúc.")
         st.stop()
 
-    context_signature = (ticker, start_date.isoformat(), end_date.isoformat())
+    context_signature = (ticker, start_date.isoformat(), end_date.isoformat(), str(use_adjusted_prices))
     clear_context_state(context_signature)
 
     try:
@@ -1262,16 +1283,19 @@ def main() -> None:
                 start_date=start_date,
                 end_date=end_date,
                 force_refresh=force_refresh,
+                use_adjusted_prices=use_adjusted_prices,
             )
     except Exception as exc:
         logger.exception("Loi tai/xu ly du lieu")
         st.error(f"Không thể tải hoặc xử lý dữ liệu: {exc}")
         st.stop()
 
-    current_price = float(cleaned_data["Close"].iloc[-1])
+    display_price_data = prediction_data if use_adjusted_prices else cleaned_data
+    current_price = float(display_price_data["Close"].iloc[-1])
     risk_alerts, risk_summary = analyze_stock_risks(ticker, cleaned_data)
     prediction_history_table = load_prediction_history(ticker)
-    prediction_comparison_table = compare_predictions_with_actual(ticker, cleaned_data)
+    prediction_comparison_table = compare_predictions_with_actual(ticker, display_price_data)
+    prediction_history_metrics_table = summarize_prediction_history_metrics(prediction_comparison_table)
     selected_model_types = get_selected_model_types(selected_model_label)
 
     if validation_size + test_size >= 0.8:
@@ -1314,7 +1338,8 @@ def main() -> None:
                 )
                 save_prediction_histories(ticker, current_price, forecasts, signals, risk_summary)
                 prediction_history_table = load_prediction_history(ticker)
-                prediction_comparison_table = compare_predictions_with_actual(ticker, cleaned_data)
+                prediction_comparison_table = compare_predictions_with_actual(ticker, display_price_data)
+                prediction_history_metrics_table = summarize_prediction_history_metrics(prediction_comparison_table)
 
             st.session_state["training_results"] = results
             st.session_state["forecasts"] = forecasts
@@ -1346,7 +1371,8 @@ def main() -> None:
             )
             save_prediction_histories(ticker, current_price, forecasts, signals, risk_summary)
             prediction_history_table = load_prediction_history(ticker)
-            prediction_comparison_table = compare_predictions_with_actual(ticker, cleaned_data)
+            prediction_comparison_table = compare_predictions_with_actual(ticker, display_price_data)
+            prediction_history_metrics_table = summarize_prediction_history_metrics(prediction_comparison_table)
         st.session_state["forecasts"] = forecasts
         st.session_state["signals"] = signals
         st.session_state["prediction_timings"] = prediction_timings
@@ -1385,8 +1411,12 @@ def main() -> None:
         data_cols[2].metric("Xác thực/Kiểm thử", f"{split_sizes.get('validation', 0):,}/{split_sizes.get('test', 0):,}")
     else:
         data_cols[2].metric("Xác thực/Kiểm thử", "-")
-    data_cols[3].metric("Ngày cuối", cleaned_data["Date"].max().date().isoformat())
+    data_cols[3].metric("Ngày cuối", display_price_data["Date"].max().date().isoformat())
     data_cols[4].metric("Rủi ro", format_risk_level(risk_summary.level))
+    st.caption(
+        "Cơ sở giá huấn luyện: "
+        + ("Giá đã điều chỉnh từ Adj Close" if use_adjusted_prices else "Giá Close gốc")
+    )
 
     dashboard_tab, technical_tab, feature_tab, prediction_tab, model_tab, history_tab, risk_tab = st.tabs(
         [
@@ -1411,7 +1441,7 @@ def main() -> None:
             key="dashboard_price_overlays",
         )
         st.plotly_chart(
-            make_dashboard_price_chart(cleaned_data, forecasts, visible_price_columns),
+            make_dashboard_price_chart(display_price_data, forecasts, visible_price_columns),
             use_container_width=True,
             key="dashboard_price_chart",
         )
@@ -1582,6 +1612,13 @@ def main() -> None:
         if prediction_comparison_table.empty:
             st.info("Chưa có dữ liệu để so sánh.")
         else:
+            if not prediction_history_metrics_table.empty:
+                st.caption("Metric tổng hợp từ các dự đoán đã có giá thực tế.")
+                st.dataframe(
+                    localize_columns(round_numeric(prediction_history_metrics_table)),
+                    use_container_width=True,
+                    hide_index=True,
+                )
             st.dataframe(
                 localize_columns(round_numeric(prediction_comparison_table.tail(200))),
                 use_container_width=True,
